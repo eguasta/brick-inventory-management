@@ -5,7 +5,7 @@
 import * as dbx from './dropbox.js';
 import { numOrNull } from './util.js';
 
-export const SCHEMA = 5;
+export const SCHEMA = 6;
 const DAY = 864e5;
 const KEEP_DELETED = 90 * DAY;     // deletions are remembered this long, so other devices can apply them
 
@@ -104,10 +104,12 @@ function normalize(d) {
 // Upgrades data saved by older versions (schema 1 -> 2 -> 3 -> 4 -> 5), then tidies it.
 // Schema 3 only added new parts (costs, wishlist, settings), filled in by normalize().
 // Schema 5 added inventory ids (SET-000001), given by assignInvIds() to every set that has none.
+// Schema 6: a wishlist item keeps a list of offers seen around (offers) instead of one offer and seller.
 function migrate(d) {
   const from = d.schema || 1;
   if (from < 2) migrate2(d);
   if (from < 4) migrate4(d);
+  if (from < 6) migrate6(d);
   d.schema = SCHEMA;
   pruneDeleted(d);
   assignInvIds(d);
@@ -148,6 +150,16 @@ function migrate4(d) {
   for (const w of Object.values(d.wishlist)) {
     for (const k of WISH_NUMBERS) if (k in w) w[k] = numOrNull(w[k]);
     if ('pieces' in w) w.pieces = numOrNull(w.pieces);
+  }
+}
+// Schema 6: the single "price offered" and "seller" of a wishlist item become its first offer.
+function migrate6(d) {
+  for (const [id, w] of Object.entries(d.wishlist)) {
+    w.offers ||= [];
+    if (numOrNull(w.offer) !== null || w.seller) w.offers.push({ id: id + '-o1', price: numOrNull(w.offer), shipping: null, where: w.seller || '',
+      cond: w.cond === 'N' ? 'N' : 'U', box: '', instructions: '', url: '', date: w.created ? new Date(w.created).toISOString().slice(0, 10) : '', note: '' });
+    delete w.offer; delete w.seller;
+    w.priority ||= 'nice';
   }
 }
 // Fields of a set or wishlist item that hold numbers (the screens store them with numOrNull).

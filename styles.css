@@ -402,3 +402,18 @@ nav small { font-size: 11px; opacity: .75; }
 .tl { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .tl input[type=date] { min-height: 34px; padding: 2px 6px; font-size: 13px; }
 @media (max-width: 600px) { .tl { grid-template-columns: 130px minmax(0, 1fr) auto; gap: 8px; } }
+
+/* ---------- wishlist offers ---------- */
+.offer { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto auto; gap: 6px 14px; align-items: center;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.offer.best { border-color: var(--accent); }
+.offer .oprice b { font-size: 18px; display: block; }
+.offer .meta { display: block; }
+.offer .overdict { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; justify-content: flex-end; font-size: 14px; }
+.offer .oact { display: flex; gap: 6px; }
+.wishp textarea { width: 100%; }
+@media (max-width: 700px) {
+  .offer { grid-template-columns: 1fr auto; }
+  .offer .overdict { justify-content: flex-start; grid-column: 1 / -1; }
+  .offer .oact { grid-column: 1 / -1; }
+}

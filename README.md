@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.7.0**. Release notes in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.7.0**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
@@ -37,7 +37,8 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - Estimated value of every set and of the whole collection, with adjustable rules;
   "Enter values" mode to type your own valuations for all sets at once
 - Analytics (beta): collection, money and wishlist figures and simple charts
-- Wishlist: compare the price you are offered with the market; "Bought it" moves a set into the collection
+- Wishlist: offers seen in shops, at fairs or online compared by total price with your max and the market; priority;
+  quick searches on eBay, Vinted, Subito and Amazon; "Bought this one" moves a set into the collection
   and keeps a history of what was bought from the wishlist
 - Inventory id for every copy (SET-000001, …): never changes with the status and is never reused
 - Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
@@ -127,12 +128,12 @@ Files in the app folder of your Dropbox:
 | `backups/inventory-YYYY-MM-DD.json` | the app, once a week | dated copies of `inventory.json`; the last 12 are kept |
 | `prices.json` | the price updater | market and retail prices (below) |
 
-`inventory.json` (schema 5). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
+`inventory.json` (schema 6). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
 
 ```json
 {
   "app": "brick-inventory-management",
-  "schema": 5,
+  "schema": 6,
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
   "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
@@ -160,7 +161,9 @@ Files in the app folder of your Dropbox:
     }
   },
   "wishlist": { "<id>": { "catalogNum": "6086-1", "number": "6086", "name": "…", "year": "1992", "theme": "Castle",
-                          "pieces": 588, "img": "…", "cond": "U", "offer": 180, "maxPrice": null, "seller": "", "note": "",
+                          "pieces": 588, "img": "…", "cond": "U", "maxPrice": 200, "priority": "must", "note": "",
+                          "offers": [{ "id": "…", "price": 180, "shipping": 8, "where": "Vinted", "cond": "U", "box": "yes",
+                                       "instructions": "", "url": "https://…", "date": "2026-12-26", "note": "" }],
                           "created": 0, "updated": 0 } },
   "notes": { "<id>": { "text": "…", "done": false, "created": 0, "updated": 0 } },
   "deleted": { "<id>": 0 }
@@ -174,7 +177,9 @@ Files in the app folder of your Dropbox:
 - `deleted` records when an item was deleted, so other devices delete it too when merging; records older than 90 days are removed.
 - Merging two versions: for each set, note and wishlist item the newest `updated` wins; `lists` and `settings` go with the newest `listsUpdated` / `settingsUpdated`.
 - Older files are upgraded when read and saved again: schema 4 turned amounts typed as text into numbers,
-  schema 5 gave every set its inventory id (oldest first).
+  schema 5 gave every set its inventory id (oldest first), schema 6 turned the single wishlist offer and seller into
+  the first entry of `offers`.
+- Wishlist `priority`: `must`, `nice` or `someday`. Offer `box` and `instructions`: `yes`, `no` or empty (not known).
 
 `prices.json` (written by the price updater, read-only for the app):
 

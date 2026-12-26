@@ -99,7 +99,7 @@ export function analyticsPage() {
       <div><h2>Wishlist</h2>
         <div class="stats three">
           ${tile(wish.length, 'sets wanted')}
-          ${tile(money(wish.reduce((a, w) => a + num(w.offer), 0)), 'offered prices')}
+          ${tile(money(wish.reduce((a, w) => a + num(w.maxPrice), 0)), 'total of your max prices')}
           ${tile(fromWish, 'bought from it')}
         </div></div>
     </div>

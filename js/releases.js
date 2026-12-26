@@ -2,6 +2,19 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
+    version: 'Unreleased',
+    unreleased: true,
+    date: 'changes since 0.7.0',
+    notes: [
+      'Wishlist redesigned to compare prices quickly: condition wanted, max price and priority first, then the market reference, links to BrickLink, Brickset and Rebrickable, and quick searches on eBay, Vinted, Subito and Amazon',
+      'Offers seen: record every price you see in shops, at fairs or online (price, shipping, where, condition, box, instructions, link, date, note); cheapest first by total, with the difference from your max and from the market; “Bought this one” moves the set into the collection with that price, seller and shipping',
+      'Adding a set to the wishlist opens a short form at once; only the price seen is required',
+      'Priority for wishlist sets (Must have, Nice to have, Someday); the list shows most wanted first, the best offer and a “Deal” tag when an offer is within your max',
+      'Wishlist notes on 5 lines',
+      'Data file version 6: wishlist items keep a list of offers; the old single offer and seller become the first offer automatically',
+    ],
+  },
+  {
     version: '0.7.0',
     date: '26 Dec 2026',
     notes: [
