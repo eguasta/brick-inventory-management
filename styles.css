@@ -358,3 +358,5 @@ span.ext { color: var(--b); text-decoration: underline; cursor: pointer; }
 .extrow .extl { font-size: 14px; }
 .mvrow .extl { font-size: 14px; }
 @media (max-width: 560px) { .mvrow .extl { grid-column: 2; grid-row: 2; } }
+
+.fromwish { margin: -2px 0 10px; font-size: 14px; color: var(--mute); }

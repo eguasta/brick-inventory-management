@@ -499,6 +499,7 @@ function setPage(id) {
         <div class="f2">${text('pieces', 'Pieces', s, 'inputmode="numeric"')}${pick('theme', 'themes', 'Theme', s)}</div>
         ${sold ? '' : `<div class="f2">${pick('location', 'locations', 'Storage location', s)}<span></span></div>`}
         <h2>Acquisition</h2>
+        ${s.fromWish ? `<p class="fromwish">★ From your wishlist${s.fromWish.added ? ' · added ' + fmtDate(s.fromWish.added) : ''}${num(s.fromWish.maxPrice) ? ' · max price ' + money(num(s.fromWish.maxPrice)) : ''}${wishDiff(s)}</p>` : ''}
         <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', 'Price paid (€)', s, 'inputmode="decimal"')}</div>
         <div class="f2">${text('acquiredFrom', 'From / where', s, 'placeholder="Shop, fair, or who gave it"')}${dateField('acquiredDate', 'Date acquired', s)}</div>
         <h2>Status</h2>
@@ -607,7 +608,23 @@ function wishlistPage() {
         meta: w => [w.year, w.theme, w.cond === 'N' ? 'New' : 'Used', num(w.offer) ? 'offered ' + money(num(w.offer)) : '', ownedCount(w) ? `you own ${ownedCount(w)}` : ''],
         right: (id, w) => wishVerdict(w) })
       : '<p class="empty">The wishlist is empty.</p>'}
+    ${(() => {
+      const bought = Object.entries(sets()).filter(([, s]) => s.fromWish)
+        .sort((a, b) => String(b[1].acquiredDate || '').localeCompare(String(a[1].acquiredDate || '')));
+      if (!bought.length) return '';
+      const paid = bought.reduce((a, [, s]) => a + paidOf(s), 0);
+      return `<h2>Bought from the wishlist <small>${bought.length} · ${money(paid)} paid</small></h2>
+      ${collection(bought, { copies: false,
+        meta: s => [s.acquiredDate ? 'bought ' + fmtDate(s.acquiredDate) : '', UNPAID.includes(s.acquisition) ? labelOf('acquisition', s.acquisition) : 'paid ' + money(paidOf(s)), num(s.fromWish.maxPrice) ? 'max ' + money(num(s.fromWish.maxPrice)) : '', isSold(s) ? 'since sold' : ''],
+        right: (id, s) => statusTag(s.status) })}`;
+    })()}
   </section>`;
+}
+// Paid compared with the maximum price set on the wishlist.
+function wishDiff(s) {
+  const max = num(s.fromWish?.maxPrice); if (!max || UNPAID.includes(s.acquisition) || !num(s.price)) return '';
+  const d = paidOf(s) - max;
+  return d <= 0 ? ` · <span class="pos">${money(-d)} under your max</span>` : ` · <span class="neg">${money(d)} over your max</span>`;
 }
 const ownedCount = w => Object.values(sets()).filter(s => !isSold(s) && copyKey(s) === copyKey(w)).length;
 function wishVerdict(w) {
@@ -1050,7 +1067,9 @@ view.addEventListener('click', async e => {
     const wid = b.dataset.wishBuy, w = state.data.wishlist[wid]; if (!w) return;
     const base = await askNewSet(`Add ${setTitle(w)} to the collection`, { acquisition: 'bought', status: w.cond === 'N' ? SEALED : '' }); if (!base) return;
     const nid = uid(), row = cat.catalog()?.byNum.get(w.catalogNum);
-    const s2 = sets()[nid] = { ...base, price: base.acquisition === 'bought' ? w.offer : '', acquiredFrom: w.seller, acquiredDate: today(), notes: w.note };
+    const s2 = sets()[nid] = { ...base, price: base.acquisition === 'bought' ? w.offer : '', acquiredFrom: w.seller, acquiredDate: today(), notes: w.note,
+      // Kept so the wishlist can show its history and the set where it came from.
+      fromWish: { added: w.created ? new Date(w.created).toISOString().slice(0, 10) : '', cond: w.cond || '', maxPrice: w.maxPrice || '', offer: w.offer || '' } };
     if (row) applyCatalog(s2, row, true);
     else Object.assign(s2, { catalogNum: w.catalogNum, number: w.number, name: w.name, year: w.year, pieces: w.pieces, img: w.img, theme: themeIdFor(w.theme) });
     delete state.data.wishlist[wid]; state.data.deleted[wid] = Date.now();
