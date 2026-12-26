@@ -21,6 +21,7 @@ const list = k => state.data.lists[k] || [];
 const labelOf = (k, id) => list(k).find(x => x.id === id)?.label || '';
 // Status ids with built-in rules (they keep working if the status is renamed).
 const SEALED = 'sealed', SOLD = 'sold', FOR_SALE = 'for-sale';
+const COMPLETE = 'complete', INCOMPLETE = 'incomplete', RESTORING = 'restoring', TO_CHECK = 'to-check';
 const UNPAID = ['gift', 'inherited', 'found'];                 // acquisitions without a purchase price
 const isSealed = s => s.status === SEALED;
 const isSold = s => s.status === SOLD;
@@ -423,6 +424,27 @@ function valueBlock(s) {
     <p class="note">How the estimate works: the used market price (new if sealed), lowered for a missing box or instructions, the parts condition and missing parts. Adjust the percentages in <a href="#/settings">Settings</a>.</p>`;
 }
 
+// What the "Parts & work" tab shows for each status:
+// 'edit' (full lists and forms), 'history' (closed, read only), 'start' (a button to start a restoration), 'none'.
+// Statuses added in Settings get everything, as before.
+function workMode(s) {
+  const m = missingOf(s), hasRest = (s.restorations || []).length > 0;
+  switch (s.status) {
+    case SEALED: return { parts: 'none', rest: 'none' };
+    case SOLD: return { parts: 'none', rest: 'history' };
+    case COMPLETE: return { parts: 'history', rest: 'history' };
+    case FOR_SALE: return { parts: m ? 'edit' : 'history', rest: 'history' };
+    case RESTORING: return { parts: 'edit', rest: 'edit' };
+    case INCOMPLETE: return { parts: 'edit', rest: hasRest ? 'edit' : 'start' };
+    case TO_CHECK: return { parts: 'edit', rest: 'start' };
+    default: return { parts: 'edit', rest: 'edit' };
+  }
+}
+
+// The open tab of the set page: remembered between sets, "Parts & work" first for a set in restoration.
+let setTab = { id: null, tab: null };
+const SET_TABS = [['condition', 'Condition'], ['work', 'Parts & work'], ['money', 'Money'], ['details', 'Details']];
+
 function setPage(id) {
   const s = sets()[id];
   if (!s) return `<p class="empty">${state.loaded ? 'This set does not exist (it may have been deleted).' : 'Loading…'}</p><p><a href="#/sets">Back to my sets</a></p>`;
@@ -431,15 +453,21 @@ function setPage(id) {
   const rest = [...(s.restorations || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const restCost = restCostOf(s);
   const profit = profitOf(s);
+  const wm = workMode(s);
 
-  const partsBlock = `
-        <h2>Missing parts <small>${parts.length ? (m ? m + ' to find' : 'all found') : ''}</small></h2>
-        ${parts.map(p => { const done = (+p.have || 0) >= (+p.need || 0); return `<div class="prow${done ? ' done' : ''}">
+  /* ---- parts & work ---- */
+  const partRow = (p, edit) => { const done = (+p.have || 0) >= (+p.need || 0); return `<div class="prow${done ? ' done' : ''}">
           <span class="pn"><b>${esc(p.code || '—')}</b> ${esc(p.color)}${p.desc ? ' — ' + esc(p.desc) : ''}${p.code ? '<br>' + partLinks(p.code) : ''}</span>
-          <span class="qty"><button id="pm-${esc(p.id)}" data-part="${esc(p.id)}" data-d="-1" aria-label="One fewer found">−</button>
+          <span class="qty">${edit ? `<button id="pm-${esc(p.id)}" data-part="${esc(p.id)}" data-d="-1" aria-label="One fewer found">−</button>` : ''}
           <span>${+p.have || 0}/${+p.need || 0}</span>
-          <button id="pp-${esc(p.id)}" data-part="${esc(p.id)}" data-d="1" aria-label="One more found">+</button>
-          <button class="x" data-part-del="${esc(p.id)}" aria-label="Delete row">✕</button></span></div>`; }).join('') || '<p class="note">No missing parts recorded.</p>'}
+          ${edit ? `<button id="pp-${esc(p.id)}" data-part="${esc(p.id)}" data-d="1" aria-label="One more found">+</button>
+          <button class="x" data-part-del="${esc(p.id)}" aria-label="Delete row">✕</button>` : ''}</span></div>`; };
+  const restRow = (r, edit) => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}${r.note ? '<br>' + esc(r.note) : ''}</span>
+          ${edit ? `<button class="x" data-rest-del="${esc(r.id)}" aria-label="Delete entry">✕</button>` : ''}</div>`;
+
+  const partsEdit = `
+        <h2>Missing parts <small>${parts.length ? (m ? m + ' to find' : 'all found') : ''}</small></h2>
+        ${parts.map(p => partRow(p, true)).join('') || '<p class="note">No missing parts recorded.</p>'}
         <form class="addbox" id="add-part">
           <div class="f3"><label>Part number<input id="p-code" placeholder="e.g. 3001" autocapitalize="off"></label>
           <label>Colour<input id="p-color" placeholder="e.g. Red"></label>
@@ -448,19 +476,33 @@ function setPage(id) {
           <button class="pri">Add missing part</button>
         </form>
         <p class="note">Use + and − to record how many you have found; the row is crossed out when complete.</p>`;
-
-  const restBlock = `
+  const restEdit = `
         <h2>Restoration log <small>${restCost ? money(restCost) + ' spent' : ''}</small></h2>
-        ${rest.map(r => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}${r.note ? '<br>' + esc(r.note) : ''}</span>
-          <button class="x" data-rest-del="${esc(r.id)}" aria-label="Delete entry">✕</button></div>`).join('') || '<p class="note">No work recorded yet.</p>'}
-        ${sold ? '' : `<form class="addbox" id="add-rest">
+        ${rest.map(r => restRow(r, true)).join('') || '<p class="note">No work recorded yet.</p>'}
+        <form class="addbox" id="add-rest">
           <div class="f3"><label>Work<select id="r-type">${list('restoreTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
           <label>Date<input id="r-date" type="date" value="${today()}"></label>
           <label>Cost (€)<input id="r-cost" inputmode="decimal"></label></div>
           <label>Note<input id="r-note" placeholder="e.g. Washed in lukewarm water, air dried"></label>
           <button class="pri">Add to log</button>
-        </form>`}`;
+        </form>`;
+  const restStart = `
+        <h2>Restoration</h2>
+        <p class="note">No restoration in progress.</p>
+        <button id="start-rest">Start a restoration</button>`;
+  // Closed, read-only history of what is not in use for this status.
+  const histParts = wm.parts === 'history' && parts.length, histRest = (wm.rest === 'history' || wm.rest === 'start') && rest.length;
+  const found = parts.reduce((a, p) => a + Math.min(+p.have || 0, +p.need || 0), 0);
+  const history = histParts || histRest ? `
+        <details class="hist"><summary>History: ${[histRest && `${rest.length} restoration ${rest.length === 1 ? 'entry' : 'entries'}${restCost ? ' (' + money(restCost) + ')' : ''}`,
+          histParts && `${found} ${found === 1 ? 'part' : 'parts'} found`].filter(Boolean).join(', ')}</summary>
+          ${histRest ? `<h3>Restoration log</h3>${rest.map(r => restRow(r, false)).join('')}` : ''}
+          ${histParts ? `<h3>Missing parts</h3>${parts.map(p => partRow(p, false)).join('')}` : ''}
+          <p class="note">Kept for reference. Change the status to edit them again.</p>
+        </details>` : '';
+  const workHtml = (wm.parts === 'edit' ? partsEdit : '') + (wm.rest === 'edit' ? restEdit : wm.rest === 'start' ? restStart : '') + history;
 
+  /* ---- money ---- */
   const saleBlock = sold ? `
         <h2>Sale</h2>
         <div class="f2">${text('salePrice', 'Sale price (€)', s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
@@ -473,20 +515,51 @@ function setPage(id) {
     : forSale ? `
         <h2>For sale</h2>
         <div class="f2">${text('askingPrice', 'Asking price (€)', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(totalCostOf(s)))}" disabled></label></div>` : '';
+  const moneyHtml = `<div class="cols">
+      <div class="col">
+        ${saleBlock}
+        <h2>Acquisition</h2>
+        ${s.fromWish ? `<p class="fromwish">★ From your wishlist${s.fromWish.added ? ' · added ' + fmtDate(s.fromWish.added) : ''}${num(s.fromWish.maxPrice) ? ' · max price ' + money(num(s.fromWish.maxPrice)) : ''}${wishDiff(s)}</p>` : ''}
+        <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', 'Price paid (€)', s, 'inputmode="decimal"')}</div>
+        <div class="f2">${text('acquiredFrom', 'From / where', s, 'placeholder="Shop, fair, or who gave it"')}${dateField('acquiredDate', 'Date acquired', s)}</div>
+        ${costBlock(s)}
+      </div>
+      <div class="col">${sold ? '' : valueBlock(s)}</div>
+    </div>`;
 
-  return `<section class="detail" data-set="${esc(id)}">
-    <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${copyLabel(id, s) ? `<span class="tag soft">${esc(copyLabel(id, s))}</span>` : ''}${statusTag(s.status)}</div>
-    ${val.blNumber(s) ? `<p class="extrow">Open on ${setLinks(s)}${s.catalogNum ? extA(`https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/`, 'Rebrickable') : ''}</p>` : ''}
-    <div class="cols">
+  /* ---- condition ---- */
+  const conditionHtml = `<div class="cols">
+      <div class="col">
+        <h2>Condition</h2>
+        <div class="f2">${sealed ? fixed('Physical state', 'Sealed in box') : pick('physical', 'physical', 'Physical state', s)}${sealed ? fixed('Parts condition', 'New, in bags') : pick('condition', 'condition', 'Parts condition', s)}</div>
+        <div class="f2">${sealed ? fixed('Stickers', labelOf('stickers', 'unapplied') || 'Not applied') : pick('stickers', 'stickers', 'Stickers', s)}<span></span></div>
+        <h2>Box &amp; instructions</h2>
+        <div class="f2">${sealed ? fixed('Box', labelOf('box', 'yes') || 'Yes') : pick('box', 'box', 'Box', s)}${pick('boxCond', 'paperCondition', 'Box condition', s)}</div>
+        <div class="f2">${sealed ? fixed('Instructions', labelOf('instructions', 'yes') || 'Yes') : pick('instructions', 'instructions', 'Instructions', s)}${sealed ? fixed('Instructions condition', 'Inside the box') : pick('instrCond', 'paperCondition', 'Instructions condition', s)}</div>
+        ${sealed ? '<p class="note">Some fields are fixed because the set is sealed.</p>' : ''}
+      </div>
+      <div class="col">
+        <h2>Notes</h2>
+        <textarea id="f-notes" data-f="notes" rows="8" aria-label="Notes">${esc(s.notes)}</textarea>
+      </div>
+    </div>`;
+
+  /* ---- details ---- */
+  const detailsHtml = `<div class="cols">
       <div class="col">
         ${photoBox(s, 'ph big')}
         <div class="row2"><label class="filebtn">${s.photo ? 'Change photo' : 'Add photo'}<input type="file" id="f-photo" accept="image/*"></label>
         ${s.photo ? '<button id="photo-del">Remove photo</button>' : ''}</div>
-        <h2>Details</h2>
+      </div>
+      <div class="col">
+        <h2>Set</h2>
         <p class="catinfo">${s.catalogNum
           ? `Catalog: <a href="https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/" target="_blank" rel="noopener">${esc(s.catalogNum)} on Rebrickable</a>${s.subtheme ? ` · Subtheme: ${esc(s.subtheme)}` : ''}`
           : 'Not linked to the catalog.'}
           <a href="#/add/${encodeURIComponent(id)}">${s.catalogNum ? 'Change' : 'Find in catalog'}</a></p>
+        <div class="f2">${text('number', 'Set number', s, 'inputmode="numeric" placeholder="e.g. 6080"')}${text('year', 'Year', s, 'inputmode="numeric"')}</div>
+        ${text('name', 'Name', s)}
+        <div class="f2">${text('pieces', 'Pieces', s, 'inputmode="numeric"')}${pick('theme', 'themes', 'Theme', s)}</div>
         ${(() => {
           const c = sold ? [] : copiesOf(s);
           const others = c.filter(([i]) => i !== id);
@@ -494,34 +567,40 @@ function setPage(id) {
             ${others.map(([i, x]) => `<a href="#/set/${encodeURIComponent(i)}">${esc(copyLabel(i, x))}${x.status ? ' (' + esc(labelOf('status', x.status)) + ')' : ''}</a>`).join(', ')}` : ''}
             ${copyKey(s) ? '<button id="add-copy" class="linkbtn">+ Add another copy of this set</button>' : ''}</div>`;
         })()}
-        <div class="f2">${text('number', 'Set number', s, 'inputmode="numeric" placeholder="e.g. 6080"')}${text('year', 'Year', s, 'inputmode="numeric"')}</div>
-        ${text('name', 'Name', s)}
-        <div class="f2">${text('pieces', 'Pieces', s, 'inputmode="numeric"')}${pick('theme', 'themes', 'Theme', s)}</div>
-        ${sold ? '' : `<div class="f2">${pick('location', 'locations', 'Storage location', s)}<span></span></div>`}
-        <h2>Acquisition</h2>
-        ${s.fromWish ? `<p class="fromwish">★ From your wishlist${s.fromWish.added ? ' · added ' + fmtDate(s.fromWish.added) : ''}${num(s.fromWish.maxPrice) ? ' · max price ' + money(num(s.fromWish.maxPrice)) : ''}${wishDiff(s)}</p>` : ''}
-        <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', 'Price paid (€)', s, 'inputmode="decimal"')}</div>
-        <div class="f2">${text('acquiredFrom', 'From / where', s, 'placeholder="Shop, fair, or who gave it"')}${dateField('acquiredDate', 'Date acquired', s)}</div>
-        <h2>Status</h2>
-        <div class="f2">${pick('status', 'status', 'Collection status', s)}${sealed ? fixed('Physical state', 'Sealed in box') : pick('physical', 'physical', 'Physical state', s)}</div>
-        <div class="f2">${sealed ? fixed('Parts condition', 'New, in bags') : pick('condition', 'condition', 'Parts condition', s)}${sealed ? fixed('Stickers', labelOf('stickers', 'unapplied') || 'Not applied') : pick('stickers', 'stickers', 'Stickers', s)}</div>
-        <h2>Box &amp; instructions</h2>
-        <div class="f2">${sealed ? fixed('Box', labelOf('box', 'yes') || 'Yes') : pick('box', 'box', 'Box', s)}${pick('boxCond', 'paperCondition', 'Box condition', s)}</div>
-        <div class="f2">${sealed ? fixed('Instructions', labelOf('instructions', 'yes') || 'Yes') : pick('instructions', 'instructions', 'Instructions', s)}${sealed ? fixed('Instructions condition', 'Inside the box') : pick('instrCond', 'paperCondition', 'Instructions condition', s)}</div>
-        ${sealed ? '<p class="note">Some fields are fixed because the set is sealed.</p>' : ''}
-        <label>Notes<textarea id="f-notes" data-f="notes">${esc(s.notes)}</textarea></label>
-        <p class="note">Changes are saved automatically.</p>
-      </div>
-      <div class="col">
-        ${saleBlock}
-        ${costBlock(s)}
-        ${sold ? '' : valueBlock(s)}
-        ${sealed ? '<h2>Parts and restoration</h2><p class="note">A sealed set has no missing parts or restorations. Change the status to record them.</p>'
-          : sold ? (rest.length ? restBlock : '')
-          : partsBlock + restBlock}
         <div class="danger"><button class="x" id="set-del">Delete this set</button></div>
       </div>
+    </div>`;
+
+  /* ---- tabs ---- */
+  const tabs = SET_TABS.filter(([k]) => k !== 'work' || workHtml);
+  if (setTab.id !== id) setTab = { id, tab: s.status === RESTORING && workHtml ? 'work' : localStorage.getItem('bim.setTab') || 'condition' };
+  if (!tabs.some(([k]) => k === setTab.tab)) setTab.tab = 'condition';
+  const body = { condition: conditionHtml, work: workHtml, money: moneyHtml, details: detailsHtml }[setTab.tab];
+
+  /* ---- summary ---- */
+  const est = sold ? null : estimateOf(s);
+  const facts = sold
+    ? [`Sold ${s.saleDate ? fmtDate(s.saleDate) : ''} for ${money(num(s.salePrice))}`, `<span class="${profit >= 0 ? 'pos' : 'neg'}">${signed(profit)}</span>`]
+    : [`Cost ${money(totalCostOf(s))}`, est ? `Value ${money(est.value)}` : 'No valuation',
+       m ? `<span class="neg">${m} ${m === 1 ? 'part' : 'parts'} missing</span>` : '',
+       s.status === RESTORING && rest.length ? `${rest.length} restoration ${rest.length === 1 ? 'entry' : 'entries'}` : '',
+       forSale && num(s.askingPrice) ? `Asking ${money(num(s.askingPrice))}` : ''];
+
+  return `<section class="detail" data-set="${esc(id)}">
+    <div class="sticktop">
+      <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${copyLabel(id, s) ? `<span class="tag soft">${esc(copyLabel(id, s))}</span>` : ''}${statusTag(s.status)}</div>
+      <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === setTab.tab}">${l}${k === 'work' && m ? ` <span class="badge">${m}</span>` : ''}</button>`).join('')}</div>
     </div>
+    <div class="sumcard">
+      ${photoBox(s, 'ph sum')}
+      <div class="sumf">
+        <div class="f2">${pick('status', 'status', 'Collection status', s)}${sold ? '<span></span>' : pick('location', 'locations', 'Storage location', s)}</div>
+        <p class="sumline">${facts.filter(Boolean).join(' · ')}</p>
+        ${val.blNumber(s) ? `<p class="extrow">Open on ${setLinks(s)}${s.catalogNum ? extA(`https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/`, 'Rebrickable') : ''}</p>` : ''}
+      </div>
+    </div>
+    <div class="tabbody" role="tabpanel">${body}</div>
+    <p class="note">Changes are saved automatically.</p>
   </section>`;
 }
 
@@ -883,6 +962,13 @@ async function changeStatus(id, s, sel) {
     }
     s.box = 'yes'; s.instructions = 'yes'; s.stickers = 'unapplied';
   }
+  if (v === COMPLETE && missingOf(s)) {
+    const n = missingOf(s);
+    const d = await ask({ title: 'Mark as complete?', ok: 'Mark them as found',
+      body: `<p>${n} ${n === 1 ? 'part is' : 'parts are'} still missing.</p><p>Mark ${n === 1 ? 'it' : 'them'} as found and the set as complete, or cancel to keep the current status.</p>` });
+    if (!d) { sel.value = prev; return; }
+    for (const p of s.missing || []) p.have = +p.need || 0;
+  }
   if (v === SOLD) {
     const d = await ask({ title: 'Record the sale', ok: 'Mark as sold',
       body: `<p>The set leaves the collection and moves to Sold.</p>
@@ -895,6 +981,13 @@ async function changeStatus(id, s, sel) {
   s.status = v;
   store.changed(id);
   if (v === SOLD) toast('Moved to Sold');
+}
+// Offers to move the set to another status after an action; returns true if it did.
+async function suggestStatus(id, s, to, title, text) {
+  if (!list('status').some(x => x.id === to) || s.status === to) return false;
+  const label = labelOf('status', to);
+  if (!await ask({ title, ok: 'Set to ' + label, body: `<p>${text}</p>` })) return false;
+  s.status = to; store.changed(id); toast('Status: ' + label); return true;
 }
 /* ================= actions ================= */
 // Fields that must be chosen when a set is created.
@@ -1092,7 +1185,17 @@ view.addEventListener('click', async e => {
   }
   if (s && b.dataset.part) {
     const p = s.missing.find(x => x.id === b.dataset.part);
-    if (p) { p.have = Math.max(0, Math.min(+p.need || 0, (+p.have || 0) + +b.dataset.d)); store.changed(id); }
+    if (p) {
+      const before = missingOf(s);
+      p.have = Math.max(0, Math.min(+p.need || 0, (+p.have || 0) + +b.dataset.d)); store.changed(id);
+      if (before && !missingOf(s) && [INCOMPLETE, TO_CHECK, RESTORING].includes(s.status))
+        await suggestStatus(id, s, COMPLETE, 'All parts found', 'Every missing part has been found. Mark the set as complete?');
+    }
+    return;
+  }
+  if (b.dataset.tab) { setTab.tab = b.dataset.tab; localStorage.setItem('bim.setTab', b.dataset.tab); render(); return; }
+  if (s && b.id === 'start-rest') {
+    if (await suggestStatus(id, s, RESTORING, 'Start a restoration', 'The set moves to in restoration and the restoration log opens.')) { setTab.tab = 'work'; render(); }
     return;
   }
   if (s && b.dataset.partDel) { s.missing = s.missing.filter(x => x.id !== b.dataset.partDel); store.changed(id); return; }
@@ -1135,7 +1238,7 @@ view.addEventListener('click', async e => {
   }
 });
 
-view.addEventListener('submit', e => {
+view.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, id = currentSetId(), s = id && sets()[id];
   if (f.id === 'keyform') { dbx.setAppKey($('#appkey').value); render(); return; }
@@ -1144,11 +1247,15 @@ view.addEventListener('submit', e => {
     const need = Math.max(1, parseInt($('#p-need').value) || 1);
     if (!code && !desc) { toast('Enter a part number or a description'); return; }
     (s.missing ||= []).push({ id: uid(), code, color, desc, need, have: 0 });
-    store.changed(id); $('#p-code')?.focus(); return;
+    store.changed(id); $('#p-code')?.focus();
+    if (s.status === COMPLETE || s.status === TO_CHECK) await suggestStatus(id, s, INCOMPLETE, 'Set is incomplete?', 'You recorded a missing part. Mark the set as incomplete?');
+    return;
   }
   if (f.id === 'add-rest' && s) {
     (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost: num($('#r-cost').value) || null, note: $('#r-note').value.trim(), at: Date.now() });
-    store.changed(id); return;
+    store.changed(id);
+    if (s.status !== RESTORING) await suggestStatus(id, s, RESTORING, 'Restoration in progress?', 'You recorded restoration work. Set the status to in restoration?');
+    return;
   }
   if (f.id === 'add-cost' && s) {
     const amount = num($('#c-amount').value);
