@@ -547,6 +547,7 @@ function soldPage() {
 
 /* ================= value ================= */
 let valueSort = 'value';
+let valueEdit = false;
 function priceStatusNote() {
   return pricesData() ? `Market prices updated ${esc(pricesWhen())}.`
     : 'Market prices are not set up yet: see <a href="#/settings">Settings → Prices</a>. Until then only your own valuations are used.';
@@ -557,11 +558,13 @@ function valuePage() {
   const cost = rows.reduce((a, r) => a + r.c, 0), worth = valued.reduce((a, r) => a + r.v, 0);
   const costValued = valued.reduce((a, r) => a + r.c, 0);
   const sorters = { value: (a, b) => b.v - a.v, gain: (a, b) => b.g - a.g, loss: (a, b) => a.g - b.g, cost: (a, b) => b.c - a.c, number: (a, b) => byNumber(a.s, b.s) };
-  rows.sort((a, b) => (!!b.e - !!a.e) || sorters[valueSort](a, b));
+  // While entering values the order stays by set number, so rows do not jump around.
+  rows.sort(valueEdit ? (a, b) => byNumber(a.s, b.s) : (a, b) => (!!b.e - !!a.e) || sorters[valueSort](a, b));
   return `<section>
     <div class="head"><h1>Value</h1><span class="row2">
-      <select id="val-sort" aria-label="Sort">${[['value', 'Highest value'], ['gain', 'Biggest gain'], ['loss', 'Biggest loss'], ['cost', 'Highest cost'], ['number', 'Set number']]
-        .map(([k, l]) => `<option value="${k}"${k === valueSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${viewToggle()}</span></div>
+      ${valueEdit ? '' : `<select id="val-sort" aria-label="Sort">${[['value', 'Highest value'], ['gain', 'Biggest gain'], ['loss', 'Biggest loss'], ['cost', 'Highest cost'], ['number', 'Set number']]
+        .map(([k, l]) => `<option value="${k}"${k === valueSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${viewToggle()}`}
+      <button id="val-edit" class="${valueEdit ? 'pri' : ''}">${valueEdit ? 'Done' : 'Enter values'}</button></span></div>
     <div class="stats">
       <div class="stat"><b>${money(cost)}</b><span>total cost</span></div>
       <div class="stat"><b>${money(worth)}</b><span>estimated value</span></div>
@@ -569,7 +572,14 @@ function valuePage() {
       <div class="stat"><b>${valued.length}/${rows.length}</b><span>sets valued</span></div>
     </div>
     <p class="note">${priceStatusNote()}</p>
-    ${rows.length ? (() => { const by = new Map(rows.map(r => [r.id, r])); return collection(rows.map(r => [r.id, r.s]), {
+    ${valueEdit && rows.length ? `<p class="note">Open BrickLink for each set, look at the price guide (last 6 months sales or current offers) and type your value. Leave empty to use the automatic estimate. Values are saved as you go.</p>
+    <div class="setlist mvlist">${rows.map(({ id, s, e }) => `<div class="mvrow">
+      <span class="thumb">${s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy">` : ''}</span>
+      <span class="mvt"><b>${esc(s.number || '')} ${esc(s.name || '')}</b><small>${esc([labelOf('status', s.status), copyLabel(id, s)].filter(Boolean).join(' · '))}</small></span>
+      ${val.blNumber(s) ? `<a class="ext" href="${blLink(s)}" target="_blank" rel="noopener">BrickLink</a>` : '<span></span>'}
+      <span class="unit"><input data-mv="${id}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(s.manualValue ?? '')}" placeholder="${e && !e.manual ? Math.round(e.value) : '€'}"></span>
+    </div>`).join('')}</div>`
+    : rows.length ? (() => { const by = new Map(rows.map(r => [r.id, r])); return collection(rows.map(r => [r.id, r.s]), {
         meta: (s, id) => { const r = by.get(id); return ['Cost ' + money(r.c), r.e ? (r.e.manual ? 'your valuation' : r.e.retail ? 'retail price' : 'market estimate') : 'no estimate']; },
         right: id => { const { e, g } = by.get(id); return `<span class="money"><b>${e ? money(e.value) : '—'}</b>${e ? `<span class="${g >= 0 ? 'pos' : 'neg'}">${signed(g)}</span>` : ''}</span>`; } }); })()
       : '<p class="empty">No sets in the collection yet.</p>'}
@@ -911,6 +921,7 @@ view.addEventListener('change', async e => {
   const id = currentSetId(), s = id && sets()[id];
   if (t.id === 'sold-year') { soldYear = t.value; render(); return; }
   if (t.id === 'val-sort') { valueSort = t.value; render(); return; }
+  if (t.dataset.mv) { const x = sets()[t.dataset.mv]; if (x) { x.manualValue = t.value.trim().replace(',', '.'); store.changed(t.dataset.mv); } return; }
   if (t.dataset.st) {
     const path = t.dataset.st;
     let v = t.value.trim();
@@ -965,6 +976,7 @@ view.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = currentSetId(), s = id && sets()[id];
   if (b.id === 'add-manual') return addSet();
+  if (b.id === 'val-edit') { valueEdit = !valueEdit; render(); return; }
   if (b.dataset.cat && route().name === 'wishadd') {
     const row = cat.catalog()?.byNum.get(b.dataset.cat); if (!row) return;
     const have = Object.entries(state.data.wishlist).find(([, w]) => w.catalogNum === row[0]);

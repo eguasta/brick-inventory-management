@@ -337,3 +337,14 @@ table.mkt td .meta { font-size: 13px; }
 .pctgrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)) !important; gap: 0 10px; }
 .pctgrid label { font-size: 13px; margin-bottom: 6px; gap: 2px; }
 .pctgrid .unit input { min-height: 34px; max-width: 68px; padding: 4px 8px; font-size: 15px; }
+
+/* ---------- Value: enter values ---------- */
+.mvlist { display: grid; gap: 6px; }
+.mvrow { display: grid; grid-template-columns: 44px 1fr auto 110px; gap: 10px; align-items: center; background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-radius: 10px; padding: 6px 10px; }
+.mvrow .thumb { width: 44px; height: 34px; display: grid; place-items: center; }
+.mvrow .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.mvrow .mvt { min-width: 0; display: grid; }
+.mvrow .mvt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mvrow .mvt small { opacity: .7; }
+.mvrow input { width: 100%; text-align: right; }
+@media (max-width: 560px) { .mvrow { grid-template-columns: 36px 1fr 90px; } .mvrow .ext { grid-column: 2; grid-row: 2; justify-self: start; } .mvrow .unit { grid-row: 1 / 3; grid-column: 3; } }
