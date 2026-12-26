@@ -11,7 +11,10 @@ Version: 0.1.0
 
 ## Features (v0.1)
 
-- Dashboard with key numbers and shortcuts to every section
+- Dashboard with key numbers, shortcuts to every section, notes and a news panel
+- Current date and time, and when the data was last saved to Dropbox
+- Set catalog (about 29,000 sets from Rebrickable, updated weekly by a GitHub Action):
+  search by number or name and fill in name, year, theme, pieces and picture
 - Sets: number, name, year, theme, price, where/when acquired, notes, photo
 - Status: collection status (with colours), physical state, parts condition, stickers
 - Box and instructions: present or not, and condition

@@ -133,24 +133,27 @@ async function call(url, { arg, body, json, headers = {} } = {}, retry = true) {
 
 const notFound = e => e.code === 'conflict' && /not_found/.test(e.message);
 
-// Returns { blob, rev } or null if the file does not exist.
+// Returns { blob, rev, modified } or null if the file does not exist.
+// modified: when Dropbox last stored the file (ISO time), from any device.
 export async function download(path) {
   try {
     const r = await call('https://content.dropboxapi.com/2/files/download', { arg: { path } });
     const meta = JSON.parse(r.headers.get('Dropbox-API-Result') || '{}');
-    return { blob: await r.blob(), rev: meta.rev || null };
+    return { blob: await r.blob(), rev: meta.rev || null, modified: meta.server_modified || null };
   } catch (e) { if (notFound(e)) return null; throw e; }
 }
 
 // rev: a revision string to update only if unchanged, null to create a new file.
 // Throws DbxError 'conflict' if the file changed meanwhile (or already exists).
+// Returns { rev, modified }.
 export async function upload(path, blob, rev) {
   const mode = rev ? { '.tag': 'update', update: rev } : { '.tag': 'add' };
   const r = await call('https://content.dropboxapi.com/2/files/upload', {
     arg: { path, mode, autorename: false, mute: true, strict_conflict: true },
     body: blob, headers: { 'Content-Type': 'application/octet-stream' },
   });
-  return (await r.json()).rev;
+  const j = await r.json();
+  return { rev: j.rev, modified: j.server_modified || null };
 }
 
 export async function remove(path) {

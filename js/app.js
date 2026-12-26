@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import * as dbx from './dropbox.js';
 import * as store from './store.js';
+import * as cat from './catalog.js';
 
 const { state } = store;
 const $ = (s, r = document) => r.querySelector(s);
@@ -33,8 +34,10 @@ function statusTag(id) {
   return `<span class="tag" style="background:${c};color:${ink}">${esc(it.label)}</span>`;
 }
 
-const photoBox = (s, cls = 'ph') => `<div class="${cls}">${s.photo
+const safeImg = u => /^https:\/\/cdn\.rebrickable\.com\//.test(u || '') ? u : '';
+const photoBox = (s, cls = 'ph') => `<div class="${cls}${!s.photo && safeImg(s.img) ? ' cat' : ''}">${s.photo
   ? `<img data-photo="${esc(s.photo)}" alt="Photo of set ${esc(s.number)}">`
+  : safeImg(s.img) ? `<img src="${esc(s.img)}" alt="Set ${esc(s.number)}" loading="lazy" referrerpolicy="no-referrer">`
   : `<span class="ph-num">${esc(s.number || '?')}</span>`}</div>`;
 
 function hydratePhotos() {
@@ -43,6 +46,14 @@ function hydratePhotos() {
       .catch(() => { const s = document.createElement('span'); s.className = 'ph-num small'; s.textContent = 'Photo not available'; img.replaceWith(s); });
   });
 }
+
+// A catalog image that fails to load is replaced by the set number.
+view.addEventListener('error', e => {
+  const img = e.target;
+  if (img.tagName !== 'IMG' || img.dataset.photo) return;
+  const s = document.createElement('span'); s.className = 'ph-num small'; s.textContent = '';
+  img.replaceWith(s);
+}, true);
 
 /* ================= routing ================= */
 function route() {
@@ -62,9 +73,10 @@ function render() {
   document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === (r.name === 'set' ? 'sets' : r.name) ? 'page' : 'false'));
   if (!dbx.isLinked()) { $('#nav').hidden = true; view.innerHTML = connectPage(); return; }
   $('#nav').hidden = false;
-  const pages = { home, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, settings: settingsPage };
+  const pages = { home, add: addPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, settings: settingsPage };
   view.innerHTML = (pages[r.name] || home)(r.arg);
   hydratePhotos();
+  if (r.name === 'add') { renderCatalogResults(); prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
   if (r.name === 'settings') loadAccount();
   if (active) { const el = document.getElementById(active); if (el) el.focus({ preventScroll: true }); }
 }
@@ -72,14 +84,28 @@ function rerender() { if (typing()) pendingRender = true; else render(); }
 view.addEventListener('focusout', () => setTimeout(() => { if (pendingRender && !typing()) render(); }, 0));
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 
-/* ================= sync status ================= */
+/* ================= sync status and clock ================= */
 function renderSync() {
   const e = $('#sync');
   const t = { loading: 'Syncing…', saving: 'Saving…', pending: 'Unsaved changes', saved: 'Saved to Dropbox', offline: 'Offline — changes kept on this device', error: state.msg, idle: '' }[state.sync] ?? '';
   e.textContent = dbx.isLinked() ? t : '';
   e.className = 'sync ' + state.sync;
   e.title = state.msg || '';
+  renderClock();
 }
+const hhmm = d => d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+function whenText(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(d)) / 864e5);
+  return (diff === 0 ? 'today' : diff === 1 ? 'yesterday' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) + ' ' + hhmm(d);
+}
+function renderClock() {
+  const now = new Date();
+  $('#now').textContent = now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + hhmm(now);
+  $('#dbx-time').textContent = !dbx.isLinked() ? '' : state.modified ? 'Dropbox updated ' + whenText(state.modified) : 'Dropbox: not saved yet';
+}
+setInterval(renderClock, 20000);
 
 /* ================= connect ================= */
 function connectPage() {
@@ -122,13 +148,97 @@ function home() {
     <h1>Your collection</h1>
     <div class="stats">${stats.map(([v, l, hot]) => `<div class="stat${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>
     <div class="tiles">
-      <button class="tile add" id="add-set"><svg><use href="#i-plus"/></svg><b>Add a set</b><span>New entry</span></button>
+      <a class="tile add" href="#/add"><svg><use href="#i-plus"/></svg><b>Add a set</b><span>Search the catalog</span></a>
       ${tiles.map(([h, t, sub, ic]) => `<a class="tile" href="${h}"><svg><use href="#${ic}"/></svg><b>${t}</b><span>${esc(sub)}</span></a>`).join('')}
     </div>
-    <h2>Recently updated</h2>
-    ${recent.length ? `<div class="rows">${recent.map(([id, s]) => setRow(id, s)).join('')}</div>`
-      : `<p class="empty">${state.loaded ? 'No sets yet. Add your first one.' : 'Loading…'}</p>`}
+  </section>
+  <div class="dash2">
+    <div class="main-col">
+      <h2>Recently updated</h2>
+      ${recent.length ? `<div class="rows">${recent.map(([id, s]) => setRow(id, s)).join('')}</div>`
+        : `<p class="empty">${state.loaded ? 'No sets yet. Add your first one.' : 'Loading…'}</p>`}
+      ${notesBlock()}
+    </div>
+    <aside class="news">
+      <h2>News</h2>
+      <p class="note">The news feed is not configured yet. We will choose the sources together.</p>
+    </aside>
+  </div>`;
+}
+
+/* ---- notes (home) ---- */
+let showDoneNotes = false;
+function notesBlock() {
+  const all = Object.entries(state.data.notes || {});
+  const open = all.filter(([, n]) => !n.done).sort((a, b) => (b[1].created || 0) - (a[1].created || 0));
+  const done = all.filter(([, n]) => n.done).sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0));
+  const row = ([id, n]) => `<div class="noteitem${n.done ? ' done' : ''}">
+    <input type="checkbox" id="nd-${esc(id)}" data-note-done="${esc(id)}"${n.done ? ' checked' : ''} aria-label="Done">
+    <span class="ntext"><input id="nt-${esc(id)}" data-note-text="${esc(id)}" value="${esc(n.text)}" aria-label="Note">
+    <span class="meta">${n.created ? whenText(new Date(n.created).toISOString()) : ''}</span></span>
+    <button class="x" data-note-del="${esc(id)}" aria-label="Delete note">✕</button></div>`;
+  return `<section class="notes" id="notes">
+    <h2>Notes <small>${open.length ? open.length + ' open' : ''}</small></h2>
+    <form class="addbox inline" id="add-note"><label>New note<input id="note-new" placeholder="e.g. Look for grey 2×4 bricks at the fair"></label><button class="pri">Add</button></form>
+    ${open.map(row).join('') || '<p class="note">No open notes.</p>'}
+    ${done.length ? `<button id="toggle-done" class="linkbtn">${showDoneNotes ? 'Hide' : 'Show'} done (${done.length})</button>${showDoneNotes ? done.map(row).join('') : ''}` : ''}
   </section>`;
+}
+
+/* ---- add a set: catalog search ---- */
+let catQuery = '', catError = '';
+function prepareCatalog() {
+  if (cat.catalog() || catError) return;
+  cat.loadCatalog().then(() => { if (route().name === 'add') renderCatalogResults(); })
+    .catch(e => { catError = e.message; if (route().name === 'add') renderCatalogResults(); });
+}
+function addPage(linkTo) {
+  const target = linkTo && sets()[linkTo];
+  if (target && !catQuery) catQuery = target.number || target.name || '';
+  return `<section class="addpage">
+    <div class="head">${target ? `<a class="back" href="#/set/${encodeURIComponent(linkTo)}">← ${esc(setTitle(target))}</a>` : ''}
+      <h1>${target ? 'Find this set in the catalog' : 'Add a set'}</h1></div>
+    <input id="cat-q" type="search" placeholder="Set number or name, e.g. 6080 or castle" value="${esc(catQuery)}" aria-label="Search the catalog" autocomplete="off">
+    <div id="cat-res" class="catres"></div>
+    ${target ? '' : '<p class="note">Not in the catalog (a MOC or a very rare set)? <button id="add-manual" class="linkbtn">Add it manually</button></p>'}
+    <p class="note">Set catalog by <a href="https://rebrickable.com" target="_blank" rel="noopener">Rebrickable</a>, updated weekly.</p>
+  </section>`;
+}
+function renderCatalogResults() {
+  const box = $('#cat-res'); if (!box) return;
+  if (catError) { box.innerHTML = `<p class="err">${esc(catError)}</p>`; return; }
+  if (!cat.catalog()) { box.innerHTML = '<p class="note">Loading the catalog…</p>'; return; }
+  const q = catQuery.trim();
+  if (!q) { box.innerHTML = `<p class="note">${cat.catalog().sets.length.toLocaleString()} sets in the catalog. Start typing to search.</p>`; return; }
+  const res = cat.search(q);
+  const owned = new Set(Object.values(sets()).map(s => s.catalogNum).filter(Boolean));
+  box.innerHTML = res.length ? res.map(r => {
+    const [main] = cat.themePath(r[3]), img = cat.imageUrl(r);
+    return `<button class="catrow" data-cat="${esc(r[0])}">
+      <span class="thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ph-num">${esc(r[0])}</span>`}</span>
+      <span><b>${esc(r[0])} · ${esc(r[1])}</b><span class="meta">${[r[2], main, r[4] ? r[4] + ' pieces' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
+      ${owned.has(r[0]) ? '<span class="tag soft">In collection</span>' : ''}</button>`;
+  }).join('') : '<p class="note">No sets found.</p>';
+}
+function themeIdFor(label) {
+  if (!label) return '';
+  const l = list('themes'), hit = l.find(x => x.label.toLowerCase() === label.toLowerCase());
+  if (hit) return hit.id;
+  const id = newId(label);
+  l.push({ id, label }); state.data.listsUpdated = Date.now();
+  return id;
+}
+function applyCatalog(s, row, overwrite) {
+  const [main, sub] = cat.themePath(row[3]);
+  const set = (k, v) => { if (overwrite || !s[k]) s[k] = v; };
+  s.catalogNum = row[0];
+  set('number', row[0].replace(/-1$/, ''));
+  set('name', row[1]);
+  set('year', row[2] ? String(row[2]) : '');
+  set('theme', themeIdFor(main));
+  s.subtheme = sub;
+  s.pieces = row[4] || '';
+  s.img = cat.imageUrl(row);
 }
 const setRow = (id, s) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
   <span><b>${esc(setTitle(s))}</b><span class="meta">${[labelOf('themes', s.theme), s.year].filter(Boolean).map(esc).join(' · ')}</span></span>
@@ -148,11 +258,11 @@ function setsPage() {
     (!ui.location || (ui.location === '__none' ? !s.location : s.location === ui.location)) &&
     (!ui.box || s.box === ui.box) && (!ui.instructions || s.instructions === ui.instructions) &&
     (!ui.theme || s.theme === ui.theme) &&
-    (!q || [s.number, s.name, labelOf('themes', s.theme), s.notes].join(' ').toLowerCase().includes(q))
+    (!q || [s.number, s.catalogNum, s.name, labelOf('themes', s.theme), s.subtheme, s.notes].join(' ').toLowerCase().includes(q))
   ).sort((a, b) => byNumber(a[1], b[1]));
   const anyFilter = ui.q || ui.status || ui.location || ui.box || ui.instructions || ui.theme;
   return `<section>
-    <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}</small></h1><button class="pri" id="add-set">+ Add a set</button></div>
+    <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}</small></h1><a class="btn pri" href="#/add">+ Add a set</a></div>
     <div class="filters">
       <input id="flt-q" type="search" data-flt="q" placeholder="Search number, name, theme, notes" value="${esc(ui.q)}" aria-label="Search">
       ${filterSelect('status', 'status', 'Any status')}${filterSelect('location', 'locations', 'Any location')}
@@ -194,8 +304,13 @@ function setPage(id) {
         <div class="row2"><label class="filebtn">${s.photo ? 'Change photo' : 'Add photo'}<input type="file" id="f-photo" accept="image/*"></label>
         ${s.photo ? '<button id="photo-del">Remove photo</button>' : ''}</div>
         <h2>Details</h2>
+        <p class="catinfo">${s.catalogNum
+          ? `Catalog: <a href="https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/" target="_blank" rel="noopener">${esc(s.catalogNum)} on Rebrickable</a>${s.subtheme ? ` · Subtheme: ${esc(s.subtheme)}` : ''}`
+          : 'Not linked to the catalog.'}
+          <a href="#/add/${encodeURIComponent(id)}">${s.catalogNum ? 'Change' : 'Find in catalog'}</a></p>
         <div class="f2">${text('number', 'Set number', s, 'inputmode="numeric" placeholder="e.g. 6080"')}${text('year', 'Year', s, 'inputmode="numeric"')}</div>
         ${text('name', 'Name', s)}
+        ${text('pieces', 'Pieces', s, 'inputmode="numeric"')}
         <div class="f2">${pick('theme', 'themes', 'Theme', s)}${pick('location', 'locations', 'Storage location', s)}</div>
         <div class="f2">${text('price', 'Price paid (€)', s, 'inputmode="decimal"')}${text('acquired', 'Acquired (where / when)', s)}</div>
         <h2>Status</h2>
@@ -327,6 +442,7 @@ function settingsPage() {
       <form class="li add" data-li-add="${d.key}"><input id="a-${d.key}" placeholder="New item" aria-label="New item for ${esc(d.label)}"><button class="pri">Add</button></form>
     </details>`).join('')}
     <h2>About</h2>
+    <p class="note">Set catalog and images by <a href="https://rebrickable.com" target="_blank" rel="noopener">Rebrickable</a>${cat.catalog() ? ', updated ' + esc(cat.catalog().updated) : ''}.</p>
     <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)}${CONFIG.repoUrl.length > 20 ? ` · <a href="${esc(CONFIG.repoUrl)}" target="_blank" rel="noopener">Source code</a>` : ''}</p>
   </section>`;
 }
@@ -357,6 +473,7 @@ const currentSetId = () => view.querySelector('[data-set]')?.dataset.set;
 const newId = label => (String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'item') + '-' + Math.random().toString(36).slice(2, 6);
 
 view.addEventListener('input', e => {
+  if (e.target.id === 'cat-q') { catQuery = e.target.value; renderCatalogResults(); return; }
   const f = e.target.dataset.flt;
   if (f === 'q') { ui.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $('#flt-q'); el.focus(); el.setSelectionRange(pos, pos); }
 });
@@ -373,6 +490,16 @@ view.addEventListener('change', async e => {
       if (old) store.deletePhoto(old);
       toast('Photo saved');
     } catch (err) { toast(err.message || 'Photo upload failed'); t.disabled = false; }
+    return;
+  }
+  if (t.dataset.noteDone) {
+    const n = state.data.notes[t.dataset.noteDone];
+    if (n) { n.done = t.checked; store.changed(t.dataset.noteDone); }
+    return;
+  }
+  if (t.dataset.noteText) {
+    const n = state.data.notes[t.dataset.noteText], v = t.value.trim();
+    if (n && v && v !== n.text) { n.text = v; store.changed(t.dataset.noteText); } else if (n) t.value = n.text;
     return;
   }
   if (t.dataset.liName) {
@@ -394,7 +521,20 @@ view.addEventListener('toggle', e => {
 view.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = currentSetId(), s = id && sets()[id];
-  if (b.id === 'add-set') return addSet();
+  if (b.id === 'add-manual') return addSet();
+  if (b.dataset.cat) {
+    const row = cat.catalog()?.byNum.get(b.dataset.cat); if (!row) return;
+    const linkTo = route().arg;
+    if (linkTo && sets()[linkTo]) { applyCatalog(sets()[linkTo], row, false); store.changed(linkTo); location.hash = '#/set/' + encodeURIComponent(linkTo); toast('Linked to ' + row[0]); return; }
+    const nid = uid();
+    sets()[nid] = { status: 'to-check', missing: [], restorations: [], created: Date.now() };
+    applyCatalog(sets()[nid], row, true);
+    store.changed(nid); catQuery = '';
+    location.hash = '#/set/' + encodeURIComponent(nid); toast('Added ' + row[0] + ' ' + row[1]);
+    return;
+  }
+  if (b.id === 'toggle-done') { showDoneNotes = !showDoneNotes; render(); return; }
+  if (b.dataset.noteDel) { delete state.data.notes[b.dataset.noteDel]; state.data.deleted[b.dataset.noteDel] = Date.now(); store.changed(); return; }
   if (b.id === 'link') { try { await dbx.link(); } catch (err) { connectError = err.message; render(); } return; }
   if (b.id === 'flt-clear') { Object.keys(ui).forEach(k => (ui[k] = '')); render(); return; }
   if (b.id === 'copy-parts') {
@@ -466,6 +606,12 @@ view.addEventListener('submit', e => {
   if (f.id === 'add-rest' && s) {
     (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost: num($('#r-cost').value) || null, note: $('#r-note').value.trim(), at: Date.now() });
     store.changed(id); return;
+  }
+  if (f.id === 'add-note') {
+    const v = $('#note-new').value.trim(); if (!v) return;
+    const nid = uid();
+    (state.data.notes ||= {})[nid] = { text: v, done: false, created: Date.now() };
+    store.changed(nid); $('#note-new')?.focus(); return;
   }
   if (f.id === 'add-loc') {
     const v = $('#loc-new').value.trim(); if (!v) return;

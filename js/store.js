@@ -54,33 +54,36 @@ export const DEFAULT_LISTS = {
 
 const fresh = () => ({
   app: 'brick-inventory-management', schema: 1,
-  lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, deleted: {},
+  lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, notes: {}, deleted: {},
 });
 
 function normalize(d) {
   d = d && typeof d === 'object' ? d : {};
   const f = fresh();
-  const out = { ...f, ...d, lists: { ...f.lists, ...(d.lists || {}) }, sets: d.sets || {}, deleted: d.deleted || {} };
+  const out = { ...f, ...d, lists: { ...f.lists, ...(d.lists || {}) }, sets: d.sets || {}, notes: d.notes || {}, deleted: d.deleted || {} };
   for (const k of Object.keys(f.lists)) if (!Array.isArray(out.lists[k])) out.lists[k] = f.lists[k];
   return out;
 }
 
-// Newest version of each set wins; deletions win over older edits; newest lists win.
+// Newest version of each set and note wins; deletions win over older edits; newest lists win.
 export function merge(a, b) {
   const out = normalize({ ...b, deleted: { ...(b.deleted || {}) } });
   for (const [id, t] of Object.entries(a.deleted || {})) if (!(out.deleted[id] >= t)) out.deleted[id] = t;
-  out.sets = {};
-  for (const id of new Set([...Object.keys(a.sets || {}), ...Object.keys(b.sets || {})])) {
-    const x = a.sets?.[id], y = b.sets?.[id];
-    const s = !x ? y : !y ? x : (x.updated || 0) >= (y.updated || 0) ? x : y;
-    if (out.deleted[id] && out.deleted[id] >= (s.updated || 0)) continue;
-    out.sets[id] = s;
+  for (const kind of ['sets', 'notes']) {
+    out[kind] = {};
+    for (const id of new Set([...Object.keys(a[kind] || {}), ...Object.keys(b[kind] || {})])) {
+      const x = a[kind]?.[id], y = b[kind]?.[id];
+      const s = !x ? y : !y ? x : (x.updated || 0) >= (y.updated || 0) ? x : y;
+      if (out.deleted[id] && out.deleted[id] >= (s.updated || 0)) continue;
+      out[kind][id] = s;
+    }
   }
   if ((a.listsUpdated || 0) > (b.listsUpdated || 0)) { out.lists = a.lists; out.listsUpdated = a.listsUpdated; }
   return out;
 }
 
-export const state = { data: fresh(), rev: null, dirty: false, saving: false, loaded: false, sync: 'idle', msg: '' };
+// modified: when inventory.json was last stored on Dropbox (ISO time), from any device.
+export const state = { data: fresh(), rev: null, modified: null, dirty: false, saving: false, loaded: false, sync: 'idle', msg: '' };
 
 const subs = new Set();
 export const subscribe = f => subs.add(f);
@@ -92,29 +95,29 @@ function fail(e) {
 }
 
 function keepLocal() {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data: state.data, rev: state.rev, dirty: state.dirty })); } catch {}
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data: state.data, rev: state.rev, modified: state.modified, dirty: state.dirty })); } catch {}
 }
 export function restoreLocal() {
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_KEY));
-    if (c?.data) { state.data = normalize(c.data); state.rev = c.rev || null; state.dirty = !!c.dirty; return true; }
+    if (c?.data) { state.data = normalize(c.data); state.rev = c.rev || null; state.modified = c.modified || null; state.dirty = !!c.dirty; return true; }
   } catch {}
   return false;
 }
 export async function clearLocal() {
   try { localStorage.removeItem(CACHE_KEY); } catch {}
   try { await caches.delete(PHOTO_CACHE); } catch {}
-  Object.assign(state, { data: fresh(), rev: null, dirty: false, loaded: false });
+  Object.assign(state, { data: fresh(), rev: null, modified: null, dirty: false, loaded: false });
   emit('data');
 }
 
 async function pull() {
   const f = await dbx.download(FILE);
-  if (!f) return { data: null, rev: null };
+  if (!f) return { data: null, rev: null, modified: null };
   let parsed;
   try { parsed = JSON.parse(await f.blob.text()); }
   catch { throw new dbx.DbxError('corrupt', 'inventory.json on Dropbox is not valid JSON. Fix or remove it, then sync again.'); }
-  return { data: normalize(parsed), rev: f.rev };
+  return { data: normalize(parsed), rev: f.rev, modified: f.modified };
 }
 
 export async function load() {
@@ -123,7 +126,7 @@ export async function load() {
     const r = await pull();
     if (!r.data) state.dirty = true;                       // first run: create the file
     else state.data = state.dirty ? merge(state.data, r.data) : r.data;
-    state.rev = r.rev; state.loaded = true; keepLocal(); emit('data');
+    state.rev = r.rev; state.modified = r.modified; state.loaded = true; keepLocal(); emit('data');
     if (state.dirty) schedule(300); else setSync('saved');
   } catch (e) { state.loaded = true; emit('data'); fail(e); }
 }
@@ -134,7 +137,8 @@ export async function refresh() {
   setSync('loading');
   try {
     const r = await pull();
-    if (r.data && r.rev !== state.rev) { state.data = r.data; state.rev = r.rev; keepLocal(); emit('data'); }
+    if (r.data && r.rev !== state.rev) { state.data = r.data; state.rev = r.rev; state.modified = r.modified; keepLocal(); emit('data'); }
+    else if (r.modified && r.modified !== state.modified) { state.modified = r.modified; keepLocal(); emit('sync'); }
     setSync('saved');
   } catch (e) { fail(e); }
 }
@@ -142,9 +146,10 @@ export async function refresh() {
 let timer = null;
 function schedule(ms = 2000) { clearTimeout(timer); timer = setTimeout(flush, ms); }
 
-// Call after changing state.data. Pass the set id if a set changed.
-export function changed(setId) {
-  if (setId && state.data.sets[setId]) state.data.sets[setId].updated = Date.now();
+// Call after changing state.data. Pass the id of the set (or note) that changed.
+export function changed(id) {
+  const item = id && (state.data.sets[id] || state.data.notes[id]);
+  if (item) item.updated = Date.now();
   state.dirty = true; keepLocal(); setSync('pending'); emit('data'); schedule();
 }
 export function listsChanged() { state.data.listsUpdated = Date.now(); changed(); }
@@ -158,7 +163,8 @@ export async function flush() {
     for (let i = 0; i < 4; i++) {
       const body = JSON.stringify(state.data, null, 1);
       try {
-        state.rev = await dbx.upload(FILE, new Blob([body], { type: 'application/json' }), state.rev);
+        const u = await dbx.upload(FILE, new Blob([body], { type: 'application/json' }), state.rev);
+        state.rev = u.rev; state.modified = u.modified;
         if (JSON.stringify(state.data, null, 1) === body) state.dirty = false;
         keepLocal();
         break;
@@ -166,7 +172,7 @@ export async function flush() {
         if (e.code !== 'conflict') throw e;
         const r = await pull();                              // changed elsewhere: merge and retry
         state.data = r.data ? merge(state.data, r.data) : state.data;
-        state.rev = r.rev; keepLocal(); emit('data');
+        state.rev = r.rev; state.modified = r.modified; keepLocal(); emit('data');
       }
     }
     setSync(state.dirty ? 'pending' : 'saved');
