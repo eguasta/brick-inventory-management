@@ -3,7 +3,7 @@
 // It is not a secret (the app uses OAuth PKCE, no app secret is ever needed).
 export const CONFIG = {
   appName: 'Brick Inventory Management',
-  version: '0.5.0',
+  version: '0.6.0',
   dropboxAppKey: 'yd9mcsovgibwsyc',
   repoUrl: 'https://github.com/eguasta/brick-inventory-management',
 };

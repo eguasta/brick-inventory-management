@@ -3,7 +3,7 @@
 All notable changes to Brick Inventory Management. The same notes appear on the app's **About** page.
 Released versions are also on the [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases) page.
 
-## Unreleased (changes since 0.5.0)
+## 0.6.0 — 26 Dec 2026
 
 - Set page reorganised: a summary card (photo, status, storage location, cost, value, missing parts, links)
   and tabs Condition, Parts & work, Money and Details; the open tab is remembered

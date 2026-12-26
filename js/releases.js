@@ -2,9 +2,8 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
-    version: 'Unreleased',
-    unreleased: true,
-    date: 'changes since 0.5.0',
+    version: '0.6.0',
+    date: '26 Dec 2026',
     notes: [
       'Set page reorganised: a summary card (photo, status, storage location, cost, value, missing parts, links) and tabs Condition, Parts & work, Money and Details; the open tab is remembered',
       'Missing parts and restorations follow the status: shown while checking, incomplete or in restoration; for complete, for sale and sold sets only a closed history; never for sealed sets',

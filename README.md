@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.5.0**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.6.0**. Release notes in [CHANGELOG.md](CHANGELOG.md).
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
