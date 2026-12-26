@@ -3,7 +3,7 @@ name: Update market prices
 # Writes prices.json to the user's Dropbox (never to this repository).
 on:
   schedule:
-    - cron: '15 2 * * *'   # every night 02:15 UTC
+    - cron: '15 2 * * 1'   # every Monday 02:15 UTC
   workflow_dispatch:
 
 permissions:

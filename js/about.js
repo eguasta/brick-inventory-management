@@ -16,6 +16,7 @@ export const RELEASES = [
       'Add several sets at once from a list of set numbers (Add a set, then “Add several sets at once”)',
       'Date acquired asked when a set is added (today proposed, can be left empty), also for several sets at once; âIn collection sinceâ in the set summary',
       'History of movements for every set (Details tab): entry into the collection, status changes, moves between storage locations and the sale, with dates you can correct',
+      'Market prices are updated once a week (Mondays) instead of every night',
       'Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)',
     ],
   },

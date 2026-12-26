@@ -223,7 +223,7 @@ function wishAddPage() {
     <div class="head"><a class="back" href="#/wishlist">← Wishlist</a><h1>Add to the wishlist</h1></div>
     <input id="cat-q" type="search" placeholder="Set number or name, e.g. 6080 or castle" value="${esc(catQuery)}" aria-label="Search the catalog" autocomplete="off">
     <div id="cat-res" class="catres"></div>
-    <p class="note">Prices for new wishlist sets are fetched in the next nightly price update.</p>
+    <p class="note">Prices for new wishlist sets are fetched in the next weekly price update.</p>
   </section>`;
 }
 function addPage(linkTo) {
@@ -380,7 +380,7 @@ const range = g => !g || !(g.lots || g.qty) ? '<span class="meta">—</span>'
 function marketTable(s) {
   const e = val.priceEntry(pricesData(), s);
   if (!val.blNumber(s)) return '<p class="note">Add the set number to get market prices.</p>';
-  if (!e) return `<p class="note">No market prices yet. ${pricesData() ? 'They are fetched in the next nightly update.' : 'The price updater is not set up yet (Settings → Prices).'}</p>`;
+  if (!e) return `<p class="note">No market prices yet. ${pricesData() ? 'They are fetched in the next weekly update (Mondays).' : 'The price updater is not set up yet (Settings → Prices).'}</p>`;
   if (e.error && !e.stock) return `<p class="note">BrickLink has no price guide for ${esc(val.blNumber(s))}.</p>`;
   const rrp = val.retailOf(e);
   return `<table class="mkt">
@@ -980,7 +980,7 @@ function settingsPage() {
         ${sel('prices.region', REGIONS, 'Market (where sales happen)')}
         ${sel('prices.vat', [['Y', 'Including VAT'], ['N', 'Excluding VAT']], 'Prices')}
       </div>
-      <p class="note">Every night a GitHub Action reads your set numbers (collection and wishlist) from Dropbox, gets the BrickLink price guide and Brickset retail prices, and writes <code>prices.json</code> to your Dropbox. Prices stay private.</p>
+      <p class="note">Every Monday a GitHub Action reads your set numbers (collection and wishlist) from Dropbox, gets the BrickLink price guide and Brickset retail prices, and writes <code>prices.json</code> to your Dropbox. Prices stay private.</p>
       <div class="row2"><button id="updater-token">Create a Dropbox token for the price updater</button>
         <a class="btn" href="${esc(ACTIONS_URL())}" target="_blank" rel="noopener">Run the update now (GitHub)</a>
         <button id="prices-reload">Reload prices</button></div>
@@ -1344,7 +1344,7 @@ view.addEventListener('click', async e => {
   if (b.id === 'prices-reload') { await store.loadPrices(true); toast(pricesData() ? 'Prices loaded' : 'No prices.json on Dropbox yet'); render(); return; }
   if (b.id === 'updater-token') {
     if (!await ask({ title: 'Token for the price updater', ok: 'Continue to Dropbox',
-      body: `<p>The nightly price update needs its own access to the app folder in your Dropbox.</p>
+      body: `<p>The weekly price update needs its own access to the app folder in your Dropbox.</p>
         <p>You will approve access on Dropbox as usual. Back here, the app shows a token: you save it as a secret in the GitHub repository. This device stays linked as before.</p>` })) return;
     try { await dbx.link('updater'); } catch (err) { toast(err.message); }
     return;

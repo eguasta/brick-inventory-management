@@ -31,7 +31,7 @@ App: <https://eguasta.github.io/brick-inventory-management/>
 - Restoration log per set, and an overview of all restorations
 - Costs per set (purchase, restorations, shipping, replacement parts, …)
 - Market prices from the BrickLink price guide (for sale now and sold in the last 6 months,
-  new and used: minimum, average, maximum), updated every night
+  new and used: minimum, average, maximum), updated every week
 - Estimated value of every set and of the whole collection, with adjustable rules;
   "Enter values" mode to type your own valuations for all sets at once
 - Analytics (beta): collection, money and wishlist figures and simple charts
@@ -69,7 +69,7 @@ Open the address on each device and press **Link Dropbox**. On a phone, use the 
 
 ### 4. Market prices (optional)
 
-A GitHub Action (`.github/workflows/prices.yml`, every night at 02:15 UTC, or by hand with
+A GitHub Action (`.github/workflows/prices.yml`, every Monday at 02:15 UTC, or by hand with
 **Run workflow**) reads the set numbers of your collection and wishlist from Dropbox, gets the
 prices and writes `prices.json` back to your Dropbox. Prices never go into this repository, and
 the public workflow log shows only counts. It needs these **repository secrets**
@@ -99,7 +99,7 @@ js/about.js                 release notes and licence
 CHANGELOG.md                release notes (same as the About page)
 catalog/sets.json           set catalog (built by .github/workflows/catalog.yml)
 scripts/build_catalog.py    builds the catalog from Rebrickable
-scripts/update_prices.py    nightly price updater (.github/workflows/prices.yml)
+scripts/update_prices.py    weekly price updater (.github/workflows/prices.yml)
 sw.js                       offline support
 manifest.webmanifest        install on home screen
 ```
