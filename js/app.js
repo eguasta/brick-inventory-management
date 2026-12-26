@@ -10,6 +10,7 @@ import { $, view, route, setRenderer, ui, toast, currentSetId } from './ui/core.
 import * as widgets from './ui/widgets.js';
 import * as connect from './pages/connect.js';
 import * as home from './pages/home.js';
+import * as notes from './pages/notes.js';
 import * as add from './pages/add.js';
 import * as setsP from './pages/sets.js';
 import * as set from './pages/set.js';
@@ -29,12 +30,12 @@ const PAGES = {
   wishlist: wishlist.wishlistPage, wish: wishlist.wishPage, wishadd: wishlist.wishAddPage,
   parts: parts.partsPage, restorations: restorations.restorationsPage, locations: locations.locationsPage,
   sold: sold.soldPage, value: value.valuePage, analytics: analytics.analyticsPage,
-  settings: settingsP.settingsPage, about: about.aboutPage,
+  notes: notes.notesPage, settings: settingsP.settingsPage, about: about.aboutPage,
 };
 // The menu entry highlighted for pages that are not in the menu themselves.
 const NAV_OF = { set: 'sets', import: 'sets', add: 'sets', wishadd: 'wishlist', wish: 'wishlist' };
 // Event handlers, asked in this order; the first that returns true has handled the event.
-const HANDLERS = [widgets.on, connect.on, home.on, wishlist.on, add.on, setsP.on, set.on, value.on, sold.on, parts.on, locations.on, settingsP.on];
+const HANDLERS = [widgets.on, connect.on, notes.on, wishlist.on, add.on, setsP.on, set.on, value.on, sold.on, parts.on, locations.on, settingsP.on];
 
 /* ================= drawing the page ================= */
 let pendingRender = false;

@@ -1,9 +1,8 @@
 // Home: key numbers, shortcuts to every section, recently updated sets, notes and news.
-import * as store from '../store.js';
-import { esc, uid, money, signed, whenText } from '../util.js';
+import { esc, money, signed } from '../util.js';
 import { state, sets, list, owned, isSold, missingOf, totalCostOf, estimateOf, profitOf, FOR_SALE } from '../model.js';
-import { $, ui, render } from '../ui/core.js';
 import { setRow } from '../ui/widgets.js';
+import { notesPreview } from './notes.js';
 
 export function home() {
   const all = owned().map(([, s]) => s);
@@ -42,7 +41,7 @@ export function home() {
       <h2>Recently updated</h2>
       ${recent.length ? `<div class="rows">${recent.map(([id, s]) => setRow(id, s)).join('')}</div>`
         : `<p class="empty">${state.loaded ? 'No sets yet. Add your first one.' : 'Loading…'}</p>`}
-      ${notesBlock()}
+      ${notesPreview()}
     </div>
     <aside class="news">
       <h2>News</h2>
@@ -51,48 +50,3 @@ export function home() {
   </div>`;
 }
 
-/* ---- notes ---- */
-function notesBlock() {
-  const all = Object.entries(state.data.notes || {});
-  const open = all.filter(([, n]) => !n.done).sort((a, b) => (b[1].created || 0) - (a[1].created || 0));
-  const done = all.filter(([, n]) => n.done).sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0));
-  const row = ([id, n]) => `<div class="noteitem${n.done ? ' done' : ''}">
-    <input type="checkbox" id="nd-${esc(id)}" data-note-done="${esc(id)}"${n.done ? ' checked' : ''} aria-label="Done">
-    <span class="ntext"><input id="nt-${esc(id)}" data-note-text="${esc(id)}" value="${esc(n.text)}" aria-label="Note">
-    <span class="meta">${n.created ? whenText(new Date(n.created).toISOString()) : ''}</span></span>
-    <button class="x" data-note-del="${esc(id)}" aria-label="Delete note">✕</button></div>`;
-  return `<section class="notes" id="notes">
-    <h2>Notes <small>${open.length ? open.length + ' open' : ''}</small></h2>
-    <form class="addbox inline" id="add-note"><label>New note<input id="note-new" placeholder="e.g. Look for grey 2×4 bricks at the fair"></label><button class="pri">Add</button></form>
-    ${open.map(row).join('') || '<p class="note">No open notes.</p>'}
-    ${done.length ? `<button id="toggle-done" class="linkbtn">${ui.showDoneNotes ? 'Hide' : 'Show'} done (${done.length})</button>${ui.showDoneNotes ? done.map(row).join('') : ''}` : ''}
-  </section>`;
-}
-
-export const on = {
-  click(b) {
-    if (b.id === 'toggle-done') { ui.showDoneNotes = !ui.showDoneNotes; render(); return true; }
-    if (b.dataset.noteDel) { delete state.data.notes[b.dataset.noteDel]; state.data.deleted[b.dataset.noteDel] = Date.now(); store.changed(); return true; }
-    return false;
-  },
-  change(t) {
-    if (t.dataset.noteDone) {
-      const n = state.data.notes[t.dataset.noteDone];
-      if (n) { n.done = t.checked; store.changed(t.dataset.noteDone); }
-      return true;
-    }
-    if (t.dataset.noteText) {
-      const n = state.data.notes[t.dataset.noteText], v = t.value.trim();
-      if (n && v && v !== n.text) { n.text = v; store.changed(t.dataset.noteText); } else if (n) t.value = n.text;
-      return true;
-    }
-    return false;
-  },
-  submit(f) {
-    if (f.id !== 'add-note') return false;
-    const v = $('#note-new').value.trim(); if (!v) return true;
-    const nid = uid();
-    (state.data.notes ||= {})[nid] = { text: v, done: false, created: Date.now() };
-    store.changed(nid); $('#note-new')?.focus(); return true;
-  },
-};

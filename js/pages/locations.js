@@ -2,7 +2,7 @@
 import * as store from '../store.js';
 import { esc, newId } from '../util.js';
 import { state, list, labelOf, owned, byNumber } from '../model.js';
-import { $ } from '../ui/core.js';
+import { $, render } from '../ui/core.js';
 import { viewToggle, collection } from '../ui/widgets.js';
 
 export function locationsPage() {
@@ -24,7 +24,7 @@ export const on = {
   submit(f) {
     if (f.id !== 'add-loc') return false;
     const v = $('#loc-new').value.trim(); if (!v) return true;
-    state.data.lists.locations.push({ id: newId(v), label: v }); store.listsChanged(); $('#loc-new')?.focus();
+    state.data.lists.locations.push({ id: newId(v), label: v }); store.listsChanged(); render(); $('#loc-new')?.focus();
     return true;
   },
 };

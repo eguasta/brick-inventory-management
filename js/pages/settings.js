@@ -229,7 +229,7 @@ export const on = {
     const key = f.dataset.liAdd, v = f.querySelector('input').value.trim(); if (!v) return true;
     const def = store.LIST_DEFS.find(d => d.key === key);
     state.data.lists[key].push(def?.colors ? { id: newId(v), label: v, color: '#7a7d86' } : { id: newId(v), label: v });
-    store.listsChanged(); $('#a-' + key)?.focus();
+    store.listsChanged(); render(); $('#a-' + key)?.focus();
     return true;
   },
   // Remembers which lists are unfolded.

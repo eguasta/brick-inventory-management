@@ -2,10 +2,11 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
-    version: 'Unreleased',
-    unreleased: true,
-    date: 'changes since 0.7.0',
+    version: '0.8.0',
+    date: '26 Dec 2026',
     notes: [
+      'Notes is now its own section in the menu, before About; Home keeps a short version (add a note, the 5 latest open notes, a link to all)',
+      'Adding a note, a storage location or a list item shows it at once (before, the list waited until you left the field)',
       'Wishlist redesigned to compare prices quickly: condition wanted, max price and priority first, then the market reference, links to BrickLink, Brickset and Rebrickable, and quick searches on eBay, Vinted, Subito and Amazon',
       'Offers seen: record every price you see in shops, at fairs or online (price, shipping, where, condition, box, instructions, link, date, note); cheapest first by total, with the difference from your max and from the market; “Bought this one” moves the set into the collection with that price, seller and shipping',
       'Adding a set to the wishlist opens a short form at once; only the price seen is required',

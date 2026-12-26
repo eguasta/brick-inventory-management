@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.7.0**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.8.0**. Release notes in [CHANGELOG.md](CHANGELOG.md).
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
@@ -46,7 +46,7 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - For sale and Sold: asking price, sale price, profit
 - Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point),
   checked strictly in every number field
-- Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, About; Settings behind the gear icon
+- Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, Notes, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
 - Automatic saving to Dropbox, merging changes made on two devices at the same time
 - Backups: download or restore a backup in Settings, plus a weekly dated copy in Dropbox (`/backups`, last 12 kept)
