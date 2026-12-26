@@ -1,0 +1,43 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" src="/#/wishlist" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+(async () => {
+  try {
+    const f = document.getElementById('f');
+    await until(() => f.contentDocument?.querySelector('.setlist a.srow'));
+    let doc = f.contentDocument, w = f.contentWindow;
+    w.addEventListener('error', e => out.push('PAGE ERR ' + e.message));
+    w.location.hash = doc.querySelector('.setlist a.srow').getAttribute('href');
+    await until(() => f.contentDocument.querySelector('[data-wish-buy]')); doc = f.contentDocument;
+    const set = (k, v) => { const i = doc.querySelector(`[data-w=${k}]`); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); };
+    set('maxPrice', '100'); await wait(300); doc = f.contentDocument;
+    log(!!doc.getElementById('w-note') && doc.getElementById('w-note').rows === 5 && doc.querySelectorAll('.extrow a.ext, .extrow .ext').length >= 7, 'max price first, 5-line notes, set and shop links');
+    const before = doc.querySelectorAll('.offer').length;
+    doc.getElementById('o-price').value = '80'; doc.getElementById('o-ship').value = '5'; doc.getElementById('o-where').value = 'Vinted';
+    doc.getElementById('add-offer').requestSubmit(); await until(() => f.contentDocument.querySelectorAll('.offer').length === before + 1); doc = f.contentDocument;
+    const best = doc.querySelector('.offer.best');
+    log(best && /85/.test(best.textContent) && /Vinted/.test(best.textContent) && /under your max/.test(best.textContent), 'offer added, cheapest first with total: ' + (best && best.textContent.replace(/\s+/g, ' ').trim()));
+    const wid = best.querySelector('[data-wish-buy]').dataset.wishBuy;
+    best.querySelector('[data-wish-buy]').click(); await until(() => doc.getElementById('dlg')?.open);
+    doc.getElementById('ns-status').value = doc.getElementById('ns-status').options[1].value;
+    const loc = doc.getElementById('ns-loc'); if (loc.options.length > 1 && loc.options[1].value !== '__new') loc.value = loc.options[1].value; else { loc.value = '__new'; loc.dispatchEvent(new Event('change')); doc.getElementById('ns-newloc').value = 'Shelf'; }
+    doc.getElementById('ns-acq').value = 'bought';
+    doc.getElementById('dlg').querySelector('button[value=ok]').click();
+    await until(() => f.contentWindow.location.hash.startsWith('#/set/')); await wait(400); doc = f.contentDocument;
+    const nid = decodeURIComponent(f.contentWindow.location.hash.slice(6)), s = data().sets[nid];
+    log(s && s.fromWish && s.fromWish.maxPrice === 100 && s.price === 80 && s.fromWish.offer === 85 && s.acquiredFrom === 'Vinted' && s.costs?.[0]?.amount === 5, 'set keeps wishlist origin: ' + JSON.stringify(s && s.fromWish));
+    log(!data().wishlist[wid], 'removed from the active wishlist');
+    doc.querySelector('[data-tab=money]').click(); await wait(400); doc = f.contentDocument;
+    const fw = doc.querySelector('.fromwish');
+    log(fw && /From your wishlist/.test(fw.textContent) && /20,00\s€ under your max/.test(fw.textContent), 'set detail: ' + (fw && fw.textContent.trim()));
+    w.location.hash = '#/wishlist'; await until(() => f.contentDocument.body.textContent.includes('Bought from the wishlist')); doc = f.contentDocument;
+    log(doc.body.textContent.includes('Bought from the wishlist') && !!doc.querySelector(`a[href="#/set/${encodeURIComponent(nid)}"]`), 'wishlist shows the history with a link to the set');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

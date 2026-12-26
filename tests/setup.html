@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><body><script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Test only: pretend Dropbox is linked and preload sample data, then open the app.
+localStorage.setItem('bim.dbx', JSON.stringify({access:'x',refresh:'y',exp:Date.now()+3600e3}));
+const now=Date.now();
+const data={app:'brick-inventory-management',schema:1,listsUpdated:0,deleted:{},sets:{
+ a1:{number:'6080',name:"King's Castle",year:'1984',theme:'castle',status:'incomplete',physical:'built',condition:'good',box:'yes',boxCond:'good',instructions:'yes',instrCond:'mint',location:'shelf-a',price:'120',missing:[{id:'p1',code:'3001',color:'Light grey',desc:'Brick 2x4',need:2,have:1},{id:'p2',code:'3004',color:'Black',need:3,have:0}],restorations:[{id:'r1',type:'cleaning',date:'2026-12-20',cost:5,note:'Washed'}],updated:now},
+ a2:{number:'6990',name:'Futuron Monorail',year:'1987',theme:'space',status:'restoring',physical:'disassembled',box:'no',instructions:'copy',missing:[{id:'p3',code:'3004',color:'Black',need:1,have:0}],restorations:[],updated:now-1000},
+ a3:{number:'10220',name:'VW T1 Camper Van',year:'2011',theme:'creator',status:'complete',box:'yes',instructions:'yes',location:'shelf-a',missing:[],restorations:[],updated:now-2000}
+}};
+data.lists=null;
+data.sets.a4={number:'6074',name:'Black Falcon\'s Fortress',year:'1986',theme:'castle',status:'sold',price:'80',acquired:'Fair 2024',restorations:[{id:'r9',type:'cleaning',date:'2025-01-10',cost:10}],missing:[],salePrice:'190',saleDate:'2026-11-20',soldTo:'eBay',updated:now-5000};
+data.sets.a5={number:'10497',name:'Galaxy Explorer',year:'2022',theme:'space',status:'sealed',acquisition:'gift',acquiredFrom:'Marco',box:'yes',instructions:'yes',boxCond:'good',missing:[],restorations:[],updated:now-6000};
+data.sets.a6={number:'6085',name:'Black Monarch\'s Castle',year:'1988',theme:'castle',status:'for-sale',price:'150',askingPrice:'260',missing:[],restorations:[],updated:now-7000};
+data.notes={n1:{text:'Look for grey 2x4 bricks at the fair',done:false,created:now-86400e3},n2:{text:'Check the sealed sets in the attic',done:false,created:now-3600e3},n3:{text:'Order new box protectors',done:true,created:now-5*86400e3,updated:now}};
+data.sets.a2.catalogNum='6990-1';data.sets.a2.img='https://cdn.rebrickable.com/media/sets/6990-1/'+'0.jpg';
+localStorage.setItem('bim.data', JSON.stringify({data, rev:'r0', modified:new Date(now-600e3).toISOString(), dirty:false}));
+</script><p>ok</p></body></html>

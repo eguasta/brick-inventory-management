@@ -1,0 +1,61 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000;max-height:300px;overflow:auto">running</pre>
+<iframe id="f" src="/#/set/a1" style="width:1100px;height:700px;border:0;margin-top:300px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 15000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+const f = document.getElementById('f');
+const D = () => f.contentDocument, W = () => f.contentWindow;
+const tabs = () => [...D().querySelectorAll('.tabs [data-tab]')].map(b => b.dataset.tab).join(',');
+const cur = () => D().querySelector('.tabs [aria-selected=true]')?.dataset.tab;
+const tab = async k => { D().querySelector(`[data-tab=${k}]`).click(); await until(() => cur() === k); };
+const go = async id => { W().location.hash = '#/set/' + id; await until(() => D().querySelector(`.detail[data-set=${id}] .tabs`)); await wait(200); };
+const okDlg = async () => { await until(() => D().getElementById('dlg')?.open); D().getElementById('dlg').querySelector('button[value=ok]').click(); await until(() => !D().getElementById('dlg').open); await wait(300); };
+(async () => {
+  try {
+    await until(() => D()?.querySelector('.tabs'));
+    W().addEventListener('error', e => out.push('PAGE ERR ' + e.message));
+    log(tabs() === 'condition,work,money,details', 'a1 incomplete tabs: ' + tabs());
+    log(/4/.test(D().querySelector('[data-tab=work] .badge')?.textContent), 'work tab badge shows 4 missing');
+    log(!!D().querySelector('.sumcard #f-status') && !!D().querySelector('.sumcard #f-location'), 'status and location in the summary');
+    await tab('work');
+    log(!!D().getElementById('add-part') && !!D().getElementById('add-rest'), 'incomplete with work: parts and log editable');
+    // complete with missing parts -> dialog
+    const st = D().getElementById('f-status'); st.value = 'complete'; st.dispatchEvent(new Event('change', { bubbles: true }));
+    await okDlg();
+    const a1 = data().sets.a1;
+    log(a1.status === 'complete' && a1.missing.every(p => +p.have === +p.need), 'complete: parts marked found');
+    await until(() => D().querySelector('details.hist'));
+    log(!D().getElementById('add-part') && !D().getElementById('add-rest') && !!D().querySelector('details.hist'), 'complete: only closed history (' + D().querySelector('.hist summary')?.textContent + ')');
+    // sealed: no work tab
+    await go('a5'); log(!tabs().includes('work'), 'sealed: no work tab (' + tabs() + ')');
+    // complete, no history: no work tab
+    await go('a3'); log(!tabs().includes('work'), 'complete without history: no work tab');
+    // tab memory
+    await tab('money'); await go('a6'); log(cur() === 'money', 'last tab remembered (money)');
+    log(!!D().getElementById('f-askingPrice'), 'for sale: asking price in Money');
+    // restoring opens on work
+    await go('a2'); log(cur() === 'work', 'in restoration opens on Parts & work');
+    // last part found -> suggest complete
+    const plus = D().querySelector('[data-part][data-d="1"]'); plus.click(); await okDlg();
+    log(data().sets.a2.status === 'complete', 'last part found: set to complete');
+    // to-check: start restoration
+    await go('a3'); const st3 = D().getElementById('f-status'); st3.value = 'to-check'; st3.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => tabs().includes('work')); await tab('work');
+    log(!!D().getElementById('add-part') && !!D().getElementById('start-rest') && !D().getElementById('add-rest'), 'needs checking: parts + start button');
+    D().getElementById('start-rest').click(); await okDlg();
+    log(data().sets.a3.status === 'restoring' && !!D().getElementById('add-rest'), 'start restoration: status and log');
+    // add part to to-check -> suggest incomplete: use a3 now restoring -> no prompt; just check part add works
+    D().getElementById('p-code').value = '3001'; D().getElementById('add-part').requestSubmit(); await wait(500);
+    log(data().sets.a3.missing?.length === 1 && !D().getElementById('dlg').open, 'add part in restoration: no prompt');
+    // sold: history only
+    await go('a4'); log(tabs().includes('money') && !D().getElementById('add-rest'), 'sold: ' + tabs());
+    // details tab holds photo and delete
+    await tab('details'); log(!!D().getElementById('set-del') && !!D().getElementById('f-number'), 'details: number and delete');
+    await tab('condition'); log(!!D().getElementById('f-box') && !!D().getElementById('f-notes'), 'condition: box and notes');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

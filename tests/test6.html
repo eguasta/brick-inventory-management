@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" src="/#/sets" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+(async () => {
+  try {
+    const f = document.getElementById('f');
+    await until(() => f.contentDocument?.querySelector('.setlist [data-ext]'));
+    let doc = f.contentDocument, w = f.contentWindow; const opened = [];
+    w.open = (u) => { opened.push(u); return null; };
+    w.addEventListener('error', e => out.push('PAGE ERR ' + e.message));
+    const sp = doc.querySelectorAll('.setlist [data-ext]');
+    log(sp.length >= 2, 'sets list has ' + sp.length + ' links');
+    const bs = [...sp].find(x => x.textContent === 'Brickset');
+    bs.click(); await wait(300);
+    log(opened[0] && opened[0].startsWith('https://brickset.com/sets/') && f.contentWindow.location.hash === '#/sets', 'Brickset opens in new tab, row not followed: ' + opened[0]);
+    const row = doc.querySelector('.setlist a.srow').getAttribute('href');
+    w.location.hash = row; await until(() => f.contentDocument.querySelector('.extrow')); doc = f.contentDocument;
+    const ex = doc.querySelector('.extrow');
+    log(ex && /BrickLink.*Brickset/.test(ex.textContent), 'set detail link row: ' + (ex && ex.textContent.trim()));
+    log(!!doc.querySelector('.prow a[href^="https://brickset.com/parts"]') || !doc.querySelector('.prow'), 'missing parts have Brickset links');
+    w.location.hash = '#/parts'; await until(() => f.contentDocument.querySelector('h1')?.textContent.includes('Parts')); await wait(300); doc = f.contentDocument;
+    log(!!doc.querySelector('.prow.shop a[href^="https://www.bricklink.com"]') && !!doc.querySelector('.prow.shop a[href^="https://brickset.com/parts"]'), 'parts to find: both links');
+    w.location.hash = '#/restorations'; await wait(800); doc = f.contentDocument;
+    log(!!doc.querySelector('[data-ext^="https://brickset.com/sets/"]') || !!doc.querySelector('.rlog a[href^="https://brickset.com"]'), 'restorations: links present');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Wishlist: old offer/seller become the first offer, priority order, Deal tag, offer deleted.
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const stored = JSON.parse(localStorage.getItem('bim.data'));
+stored.data.schema = 5;
+const t = Date.now();
+stored.data.wishlist = {
+  wa: { catalogNum: '6086-1', number: '6086', name: 'Black Knight', cond: 'U', offer: 180, maxPrice: 200, seller: 'Fair', created: t - 3000 },
+  wb: { catalogNum: '6073-1', number: '6073', name: 'Knight\'s Castle', cond: 'U', offer: null, maxPrice: null, seller: '', created: t - 2000 },
+  wc: { catalogNum: '6074-1', number: '6074', name: 'Black Falcon\'s Fortress', cond: 'N', maxPrice: 50, offers: [], priority: 'must', created: t - 1000, schemaTest: 1 },
+};
+localStorage.setItem('bim.data', JSON.stringify(stored));
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+const f = document.getElementById('f'), D = () => f.contentDocument, W = () => f.contentWindow; f.src = '/#/wishlist';
+(async () => {
+  try {
+    await until(() => D()?.querySelector('.setlist a.srow'));
+    const store = await W().eval("import('/js/store.js')");
+    const wl = store.state.data.wishlist;
+    log(wl.wa.offers.length === 1 && wl.wa.offers[0].price === 180 && wl.wa.offers[0].where === 'Fair' && !('offer' in wl.wa) && !('seller' in wl.wa), 'old offer and seller became the first offer');
+    log(wl.wb.offers.length === 0 && wl.wb.priority === 'nice', 'no offer: empty list, priority nice');
+    const rows = [...D().querySelectorAll('.setlist a.srow')].map(a => a.getAttribute('href'));
+    log(rows[0] === '#/wish/wc', 'must have first: ' + rows.join(','));
+    log(/Deal/.test(D().querySelector('a[href="#/wish/wa"]').textContent), 'offer under max: Deal tag');
+    W().location.hash = '#/wish/wa'; await until(() => D().querySelector('.offer'));
+    D().querySelector('[data-offer-del]').click(); await wait(400);
+    log(!D().querySelector('.offer') && data().wishlist.wa.offers.length === 0, 'offer deleted');
+    const p = D().getElementById('w-priority'); p.value = 'someday'; p.dispatchEvent(new Event('change', { bubbles: true })); await wait(300);
+    log(data().wishlist.wa.priority === 'someday', 'priority saved');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

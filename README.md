@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.8.0**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.8.1**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md), if any.
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
@@ -114,6 +114,7 @@ CHANGELOG.md                release notes (same as the About page)
 catalog/sets.json           set catalog (built by .github/workflows/catalog.yml)
 scripts/build_catalog.py    builds the catalog from Rebrickable
 scripts/update_prices.py    weekly price updater (.github/workflows/prices.yml)
+tests/                      end-to-end tests in headless Chrome (see tests/README.md)
 sw.js                       offline support
 manifest.webmanifest        install on home screen
 ```

@@ -1,0 +1,81 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Schema 8: every amount carries its currency. Old amounts become EUR; new ones take the Settings currency; sums keep currencies apart.
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 8000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const stored = JSON.parse(localStorage.getItem('bim.data'));
+stored.data.schema = 5;
+const a1 = stored.data.sets.a1;
+a1.history = [{ id: 'h1', date: '2024-01-01', at: 1, type: 'in', from: '', to: '', note: 'Bought' }];
+(a1.costs ||= []).push({ id: 'c0', type: 'shipping', amount: 5, date: '2024-01-02', note: '' });
+localStorage.setItem('bim.data', JSON.stringify(stored));
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+const f = document.getElementById('f'), D = () => f.contentDocument, W = () => f.contentWindow; f.src = '/#/settings';
+const change = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+(async () => {
+  try {
+    W().addEventListener('error', e => out.push('PAGE ERR ' + e.message));
+    await until(() => D()?.getElementById('st-format-currency'));
+    const store = await W().eval("import('/js/store.js')");
+    let d = store.state.data, s = d.sets.a1;
+    log(d.schema === 8, 'schema 8');
+    log(s.priceCur === 'EUR' && s.costs.find(c => c.id === 'c0').cur === 'EUR', 'old price and cost recorded as EUR');
+    log(s.history[0].amount === 120 && s.history[0].cur === 'EUR', '"in" movement has the purchase amount and currency');
+    const w = d.wishlist.w1;
+    log(w.maxCur === 'EUR' && w.offers.every(o => o.cur === 'EUR'), 'wishlist max price and offers recorded as EUR');
+
+    // switch to USD
+    const sel = D().getElementById('st-format-currency'); change(sel, 'USD'); await until(() => D().getElementById('dlg')?.open);
+    D().getElementById('dlg').querySelector('button[value=ok]').click(); await wait(600);
+    log(data().settings.format.currency === 'USD', 'currency USD for new amounts');
+
+    W().location.hash = '#/set/a1'; await until(() => D().querySelector('[data-tab=money]'));
+    D().querySelector('[data-tab=money]').click(); await until(() => D().getElementById('c-amount'));
+    D().getElementById('c-amount').value = '10'; D().getElementById('add-cost').requestSubmit(); await wait(600);
+    s = data().sets.a1;
+    log(s.costs.some(c => c.amount === 10 && c.cur === 'USD'), 'new cost recorded in USD');
+    const head = D().querySelector('.tabbody h2 small, .tabbody h2:nth-of-type(2) small');
+    const costsTxt = [...D().querySelectorAll('.tabbody h2')].find(h => /Costs/.test(h.textContent))?.textContent || '';
+    log(/10,00\s\$ \+ \d+,\d\d\s€/.test(costsTxt), 'total keeps the currencies apart: ' + costsTxt.trim());
+
+    const price = D().getElementById('f-price');
+    log(D().getElementById('f-priceCur').value === 'EUR', 'currency menu of the price shows EUR');
+    change(price, '130'); await wait(600);
+    s = data().sets.a1;
+    log(s.price === 130 && s.priceCur === 'EUR' && s.history[0].amount === 130 && s.history[0].cur === 'EUR', 'editing the number keeps its currency');
+    change(D().getElementById('f-priceCur'), 'USD'); await wait(600);
+    s = data().sets.a1;
+    log(s.priceCur === 'USD' && s.history[0].cur === 'USD', 'currency changed in the menu, also in the movement');
+    D().querySelector('[data-tab=money]')?.click(); await until(() => D().getElementById('c-cur'));
+    D().getElementById('c-amount').value = '500'; change(D().getElementById('c-cur'), 'JPY'); D().getElementById('add-cost').requestSubmit(); await wait(600);
+    log(data().sets.a1.costs.some(c => c.amount === 500 && c.cur === 'JPY'), 'a cost in a chosen currency (JPY)');
+
+    // sale: amount and currency in the "out" movement
+    change(D().getElementById('f-status'), 'sold'); await until(() => D().getElementById('dlg')?.open);
+    D().getElementById('sd-price').value = '200'; D().getElementById('dlg').querySelector('button[value=ok]').click(); await wait(700);
+    s = data().sets.a1;
+    const outMove = s.history.filter(h => h.type === 'out').pop();
+    log(s.salePrice === 200 && s.saleCur === 'USD' && outMove?.amount === 200 && outMove?.cur === 'USD', 'sale and "out" movement in USD');
+    W().location.hash = '#/sold'; await until(() => D().querySelector('.stats'));
+    const st = D().querySelector('.stats').textContent;
+    log(/200,00\s\$/.test(st) && /€/.test(st), 'Sold: revenue in $, profit shows € and $ apart: ' + st.replace(/\s+/g, ' ').trim());
+
+    // wishlist: an offer in USD is not compared with a max price in EUR
+    W().location.hash = '#/wish/w1'; await until(() => D().getElementById('o-price'));
+    D().getElementById('o-price').value = '50'; D().getElementById('add-offer').requestSubmit(); await wait(600);
+    const wo = data().wishlist.w1.offers;
+    log(wo.some(o => o.price === 50 && o.cur === 'USD'), 'new offer recorded in USD');
+    const row = [...D().querySelectorAll('.offer')].find(r => /50,00\s\$/.test(r.textContent));
+    log(row && !/your max/.test(row.textContent), 'USD offer not compared with the EUR max price');
+
+    W().location.hash = '#/analytics'; await until(() => D().querySelector('.analytics'));
+    log(/more than one currency/.test(D().querySelector('.analytics').textContent), 'Analytics says amounts are in more than one currency');
+    W().location.hash = '#/'; await until(() => D().querySelector('.dash'));
+    log(!out.some(l => l.startsWith('PAGE ERR')), 'no page errors');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

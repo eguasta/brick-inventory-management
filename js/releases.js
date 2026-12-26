@@ -2,9 +2,8 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
-    version: 'Unreleased',
-    unreleased: true,
-    date: 'changes since 0.8.0',
+    version: '0.8.1',
+    date: '26 Dec 2026',
     notes: [
       'Currency in Settings → Appearance, as an ISO 4217 code (EUR, USD, GBP, CHF, …): it is the currency proposed for new amounts. Each amount has its own currency, chosen in a menu next to it (price paid, sale and asking price, your valuation, costs, restorations, wishlist max price and offers); the purchase and sale movements of the history carry amount and currency too. Everything recorded so far is EUR. Nothing is converted',
       'Totals (Home, Value, Sold, Analytics, a set’s costs and profit) keep each currency apart, e.g. “1.234,00 € + 20,00 $”; amounts in different currencies are not compared (wishlist max price, gains). Analytics averages and charts count only the amounts in the chosen currency',
@@ -12,6 +11,7 @@ export const RELEASES = [
       'The sale price is now in the “Sold” movement of the history (amount and currency), no longer written in its note',
       'Market prices are fetched by the weekly update in the chosen currency; until then prices in another currency are not used. Original retail prices: German shop for EUR, UK for GBP, US for USD',
       'Data file version 8: currency codes next to every amount',
+      'Tests are now in the repository (tests/): end-to-end pages run in headless Chrome on a local server, see tests/README.md',
     ],
   },
   {

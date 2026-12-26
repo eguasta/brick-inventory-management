@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><body><script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Test only: pretend Dropbox is linked and preload sample data and prices.
+localStorage.clear();
+localStorage.setItem('bim.dbx', JSON.stringify({access:'x',refresh:'y',exp:Date.now()+3600e3}));
+const now=Date.now();
+const data={app:'brick-inventory-management',schema:2,listsUpdated:0,deleted:{},lists:null,sets:{
+ a1:{number:'6080',catalogNum:'6080-1',pieces:'767',name:"King's Castle",year:'1984',theme:'castle',status:'incomplete',physical:'built',condition:'good',box:'yes',boxCond:'good',instructions:'yes',instrCond:'mint',location:'shelf-a',acquisition:'bought',price:'120',
+   costs:[{id:'c1',type:'shipping',amount:12,date:'2026-12-01',note:'From Germany'}],
+   missing:[{id:'p1',code:'3001',color:'Light grey',desc:'Brick 2x4',need:2,have:1},{id:'p2',code:'3004',color:'Black',need:3,have:0}],restorations:[{id:'r1',type:'cleaning',date:'2026-12-20',cost:5,note:'Washed'}],updated:now},
+ a2:{number:'6990',catalogNum:'6990-1',name:'Futuron Monorail',year:'1987',theme:'space',status:'restoring',physical:'disassembled',box:'no',instructions:'copy',acquisition:'bought',price:'150',missing:[{id:'p3',code:'3004',color:'Black',need:1,have:0}],restorations:[],updated:now-1000},
+ a3:{number:'10220',name:'VW T1 Camper Van',year:'2011',theme:'creator',status:'complete',box:'yes',instructions:'yes',location:'shelf-a',acquisition:'bought',price:'80',condition:'excellent',missing:[],restorations:[],updated:now-2000},
+ a4:{number:'6074',name:"Black Falcon's Fortress",year:'1986',theme:'castle',status:'sold',acquisition:'bought',price:'80',restorations:[{id:'r9',type:'cleaning',date:'2025-01-10',cost:10}],costs:[{id:'c9',type:'shipping',amount:8}],missing:[],salePrice:'190',saleDate:'2026-11-20',soldTo:'eBay',updated:now-5000},
+ a5:{number:'10497',name:'Galaxy Explorer',year:'2022',theme:'space',status:'sealed',acquisition:'gift',box:'yes',instructions:'yes',boxCond:'good',missing:[],restorations:[],updated:now-6000},
+ a6:{number:'6085',name:"Black Monarch's Castle",year:'1988',theme:'castle',status:'for-sale',acquisition:'bought',price:'150',askingPrice:'260',manualValue:'300',missing:[],restorations:[],updated:now-7000},
+},notes:{n1:{text:'Look for grey 2x4 bricks at the fair',done:false,created:now-86400e3}},
+wishlist:{w1:{catalogNum:'6086-1',number:'6086',name:"Black Knight's Castle",year:'1992',theme:'Castle',pieces:'588',cond:'U',offer:'180',maxPrice:'170',seller:'Fair',note:'',created:now},
+          w2:{catalogNum:'10497-1',number:'10497',name:'Galaxy Explorer',year:'2022',theme:'Space',pieces:'1254',cond:'N',offer:'89',maxPrice:'',seller:'',note:'',created:now-10}}};
+if (location.hash==='#look') { data.settings={look:{theme:'blue',accent:'',font:'lora',size:'large',mode:'dark'}}; data.settingsUpdated=now; }
+localStorage.setItem('bim.data', JSON.stringify({data, rev:'r0', modified:new Date(now-600e3).toISOString(), dirty:false}));
+const g=(min,avg,max,lots,qty)=>({min,avg,max,qavg:avg,lots,qty});
+const z=g(0,0,0,0,0);
+const prices={updated:new Date(now-5*3600e3).toISOString().slice(0,19)+'Z',region:'europe',vat:'Y',sets:{
+ '6080-1':{at:'x',stock:{N:g(900,1400,2500,4,4),U:g(180,320,600,40,45)},sold:{N:g(1000,1250,1500,2,2),U:g(200,290,450,30,34)},rrp:{DE:99.9}},
+ '6990-1':{at:'x',stock:{N:z,U:g(150,260,400,12,12)},sold:{N:z,U:g(170,230,300,8,9)}},
+ '10220-1':{at:'x',stock:{N:g(150,190,260,30,40),U:g(90,120,160,50,52)},sold:{N:g(140,175,220,60,70),U:g(85,110,140,90,95)},rrp:{DE:99.99}},
+ '10497-1':{at:'x',stock:{N:g(80,110,150,100,120),U:g(60,80,100,20,22)},sold:{N:g(85,100,120,150,170),U:g(55,70,90,30,30)},rrp:{DE:99.99}},
+ '6086-1':{at:'x',stock:{N:g(800,1100,1500,3,3),U:g(150,230,400,25,30)},sold:{N:z,U:g(160,210,290,20,22)}}}};
+localStorage.setItem('bim.prices', JSON.stringify(prices));
+</script><p>ok</p></body></html>

@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Currency: existing data recorded as EUR, choice in Settings with a confirmation, labels and amounts follow it.
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 8000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const stored = JSON.parse(localStorage.getItem('bim.data'));
+stored.data.schema = 6; if (stored.data.settings?.format) delete stored.data.settings.format.currency;
+localStorage.setItem('bim.data', JSON.stringify(stored));
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+const f = document.getElementById('f'), D = () => f.contentDocument, W = () => f.contentWindow; f.src = '/#/settings';
+const pick = async v => { const s = D().getElementById('st-format-currency'); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); await until(() => D().getElementById('dlg')?.open); };
+(async () => {
+  try {
+    W().addEventListener('error', e => out.push('PAGE ERR ' + e.message)); await until(() => D()?.getElementById('st-format-currency')); out.push('INFO settings ' + !!D().getElementById('st-format-currency'));
+    const store = await W().eval("import('/js/store.js')");
+    log(store.state.data.settings.format.currency === 'EUR' && store.state.data.schema === 8, 'existing data recorded as EUR, schema 8');
+    log([...D().getElementById('st-format-currency').options].every(o => /^[A-Z]{3}$/.test(o.value)), 'currency codes are 3 letters');
+    await pick('USD'); D().getElementById('dlg-cancel').click(); await wait(400);
+    log(store.state.data.settings.format.currency === 'EUR' && D().getElementById('st-format-currency').value === 'EUR', 'cancel keeps EUR');
+    await pick('USD'); D().getElementById('dlg').querySelector('button[value=ok]').click(); await wait(600);
+    log(data().settings.format.currency === 'USD', 'USD saved');
+    log(!!D().querySelector('.err') && /prices.json is in EUR/.test(D().body.textContent), 'EUR market prices hidden until the next update');
+    W().location.hash = '#/set/a1'; await until(() => D().querySelector('[data-tab=money]'));
+    D().querySelector('[data-tab=money]').click(); await until(() => D().getElementById('f-price'));
+    log(D().getElementById('f-priceCur').value === 'EUR' && D().getElementById('c-cur').value === 'USD' && /€/.test(D().querySelector('.pl').textContent), 'new amounts propose USD, recorded ones keep EUR');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

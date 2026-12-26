@@ -1,0 +1,86 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" src="/#/set/a1" style="width:1100px;height:700px;border:0"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); };
+const log = (ok, msg) => out.push((ok ? 'PASS ' : 'FAIL ') + msg);
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+(async () => {
+  try {
+    const f = document.getElementById('f');
+    await wait(2500);
+    let doc = f.contentDocument, w = f.contentWindow;
+    // migration to schema 3 keeps data and adds defaults
+    doc.querySelector('[data-tab=money]').click(); await wait(400); doc = f.contentDocument;
+    // add a cost
+    doc.getElementById('c-type').value = 'parts';
+    doc.getElementById('c-amount').value = '7,50';
+    doc.getElementById('c-note').value = 'bricks';
+    doc.querySelector('#add-cost button').click(); await wait(400);
+    let s = data().sets.a1;
+    log(s.costs.length === 2 && s.costs.some(c => c.amount === 7.5 && c.type === 'parts'), 'cost added (7,50 read as 7.5)');
+    log(data().schema === 8 && data().settings && data().settings.valuation.noBox === 15, 'schema 8 with default settings');
+    log(/144,50\s€/.test(doc.body.textContent), 'total cost updated to 144,50 €');
+    // delete the cost
+    doc = f.contentDocument;
+    const del = [...doc.querySelectorAll('[data-cost-del]')].find(b => b.dataset.costDel !== 'c1');
+    del.click(); await wait(400);
+    log(data().sets.a1.costs.length === 1, 'cost deleted');
+    // manual valuation
+    doc = f.contentDocument;
+    const mv = doc.getElementById('f-manualValue'); mv.value = '500'; mv.dispatchEvent(new Event('change', { bubbles: true })); await wait(400);
+    doc = f.contentDocument;
+    log(data().sets.a1.manualValue === 500 && doc.body.textContent.includes('your own valuation'), 'manual valuation replaces the estimate');
+    // valuation rule change affects estimate
+    w.location.hash = '#/settings'; await wait(600); doc = f.contentDocument;
+    const nb = doc.getElementById('st-valuation-noBox'); nb.value = '20'; nb.dispatchEvent(new Event('change', { bubbles: true })); await wait(400);
+    log(data().settings.valuation.noBox === 20 && data().settingsUpdated > 0, 'valuation rule saved');
+    w.location.hash = '#/set/a2'; await wait(600); doc = f.contentDocument; doc.querySelector('[data-tab=money]').click(); await wait(400); doc = f.contentDocument;
+    log(doc.body.textContent.includes('No box') && doc.body.textContent.includes('−20%'), 'estimate uses the new percentage');
+    // theme
+    w.location.hash = '#/settings'; await wait(600); doc = f.contentDocument;
+    doc.querySelector('[data-theme-pick=green]').click(); await wait(400);
+    const st = getComputedStyle(doc.documentElement);
+    log(data().settings.look.theme === 'green' && st.getPropertyValue('--y').trim() === '#237841', 'theme applied and saved');
+    doc = f.contentDocument;
+    const fs = doc.getElementById('st-look-font'); fs.value = 'lora'; fs.dispatchEvent(new Event('change', { bubbles: true })); await wait(400);
+    log(getComputedStyle(doc.body).fontFamily.includes('Lora'), 'font applied');
+    doc = f.contentDocument;
+    const md = doc.getElementById('st-look-mode'); md.value = 'light'; md.dispatchEvent(new Event('change', { bubbles: true })); await wait(400);
+    log(doc.documentElement.dataset.mode === 'light' && getComputedStyle(doc.body).backgroundColor === 'rgb(255, 255, 255)', 'light mode forced');
+    // wishlist: add from catalog
+    w.location.hash = '#/wishadd'; await wait(2500); doc = f.contentDocument;
+    const q = doc.getElementById('cat-q'); q.value = '6080'; q.dispatchEvent(new Event('input', { bubbles: true })); await wait(500);
+    const row = doc.querySelector('[data-cat="6080-1"]');
+    log(!!row && row.textContent.includes('In collection'), 'catalog search marks sets already in the collection');
+    q.value = '6073'; q.dispatchEvent(new Event('input', { bubbles: true })); await wait(500);
+    doc.querySelector('[data-cat="6073-1"]').click(); await until(() => f.contentDocument.getElementById('dlg')?.open);
+    log(!!doc.getElementById('aw-price')?.required && !doc.getElementById('aw-where').required && !doc.getElementById('aw-max').required, 'add dialog: only the price seen is required');
+    doc.getElementById('aw-price').value = '150'; doc.getElementById('aw-where').value = 'eBay'; doc.getElementById('aw-max').value = '200';
+    doc.getElementById('dlg').querySelector('button[value=ok]').click(); await wait(600);
+    const wl = Object.values(data().wishlist);
+    log(wl.length === 3 && wl.some(x => x.catalogNum === '6073-1' && x.offers[0].price === 150 && x.offers[0].where === 'eBay' && x.maxPrice === 200), 'set added to the wishlist');
+    log(w.location.hash.startsWith('#/wish/'), 'opens the new wishlist item');
+    // bought it -> becomes a set
+    doc = f.contentDocument;
+    const wid = Object.entries(data().wishlist).find(([, x]) => x.catalogNum === '6086-1')[0];
+    w.location.hash = "#/wish/" + wid; await wait(800); doc = f.contentDocument;
+    doc.querySelector(`[data-wish-buy="${wid}"]`).click(); await wait(400);
+    const dlg = doc.getElementById('dlg');
+    log(dlg.open && doc.getElementById('ns-acq').value === 'bought', 'bought it opens the new-set dialog with "Bought"');
+    doc.getElementById('ns-status').value = 'complete';
+    doc.getElementById('ns-loc').value = '__new'; doc.getElementById('ns-loc').dispatchEvent(new Event('change'));
+    doc.getElementById('ns-newloc').value = 'Box 1';
+    dlg.querySelector("button[value=ok]").click(); await until(() => w.location.hash.startsWith("#/set/")); await wait(300);
+    const ns = Object.values(data().sets).find(x => x.catalogNum === '6086-1');
+    log(!!ns && ns.price === 180 && ns.acquiredFrom === 'Fair' && ns.pieces, 'new set has price, seller and catalog data');
+    log(!data().wishlist[wid] && data().deleted[wid], 'removed from the wishlist');
+    // value page sort
+    w.location.hash = '#/value'; await wait(600); doc = f.contentDocument;
+    const so = doc.getElementById('val-sort'); so.value = 'loss'; so.dispatchEvent(new Event('change', { bubbles: true })); await wait(400);
+    log(f.contentDocument.getElementById('val-sort').value === 'loss', 'value page sorting');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

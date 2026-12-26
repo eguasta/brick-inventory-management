@@ -1,0 +1,35 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Simulates the sets imported before this change: number only, status Incomplete.
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const stored = JSON.parse(localStorage.getItem('bim.data'));
+const t = Date.now();
+stored.data.sets.i1 = { number: '21336', name: '', status: 'incomplete', missing: [], restorations: [], created: t, updated: t };
+stored.data.sets.i2 = { number: '99999', name: '', status: 'incomplete', missing: [], restorations: [], created: t, updated: t };
+stored.data.sets.i3 = { number: '10280', name: 'My flowers', status: 'to-check', missing: [], restorations: [], created: t, updated: t, location: 'x' };
+localStorage.setItem('bim.data', JSON.stringify(stored));
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+const f = document.getElementById("f"), D = () => f.contentDocument; f.src = "/#/sets";
+(async () => {
+  try {
+    await until(() => data().sets.i1.catalogNum);
+    const s = data().sets;
+    log(s.i1.catalogNum === '21336-1' && s.i1.name && s.i1.pieces && s.i1.status === 'to-check', 'old import: details filled, status Needs checking: ' + s.i1.name + ' / ' + s.i1.pieces);
+    log(!s.i2.catalogNum && s.i2.status === 'to-check', 'unknown number: no details, still moved to Needs checking');
+    log(s.i3.catalogNum === '10280-1' && s.i3.name === 'My flowers' && s.i3.year, 'needs checking with a name: only empty fields filled');
+    log(s.a3.status === 'complete', 'other sets untouched');
+    f.contentWindow.location.hash = '#/import/31124'; await until(() => D().getElementById('imp-status'));
+    log(D().getElementById('imp-status').value === 'to-check', 'import defaults to Needs checking');
+    D().getElementById('imp-go').click(); await until(() => D().getElementById('dlg')?.open);
+    D().getElementById('dlg').querySelector('button[value=ok]').click();
+    await until(() => Object.values(data().sets).some(x => x.catalogNum === '31124-1'));
+    const n = Object.values(data().sets).find(x => x.catalogNum === '31124-1');
+    log(n && n.name && n.status === 'to-check', 'new import filled: ' + (n && n.name));
+  } catch (e) { out.push('ERROR ' + e.message); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

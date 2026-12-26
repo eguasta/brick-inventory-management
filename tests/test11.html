@@ -1,0 +1,53 @@
+﻿<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" src="/#/add" style="width:1100px;height:700px;border:0;margin-top:220px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 15000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+const f = document.getElementById('f'), D = () => f.contentDocument, W = () => f.contentWindow;
+const okDlg = async () => { await until(() => D().getElementById('dlg')?.open); D().getElementById('dlg').querySelector('button[value=ok]').click(); await until(() => !D().getElementById('dlg').open); await wait(300); };
+const change = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+(async () => {
+  try {
+    await until(() => D()?.getElementById('add-manual'));
+    W().addEventListener('error', e => out.push('PAGE ERR ' + e.message));
+    D().getElementById('add-manual').click(); await until(() => D().getElementById('dlg')?.open);
+    log(!!D().getElementById('ns-date') && D().getElementById('ns-date').value.length === 10, 'new set dialog asks the date, today proposed');
+    D().getElementById('ns-status').value = 'incomplete';
+    const loc = D().getElementById('ns-loc'); loc.value = '__new'; loc.dispatchEvent(new Event('change')); D().getElementById('ns-newloc').value = 'Attic';
+    D().getElementById('ns-acq').value = 'bought'; D().getElementById('ns-date').value = '2024-03-12';
+    D().getElementById('dlg').querySelector('button[value=ok]').click();
+    await until(() => W().location.hash.startsWith('#/set/')); await wait(400);
+    const id = decodeURIComponent(W().location.hash.slice(6));
+    let s = data().sets[id];
+    log(s.acquiredDate === '2024-03-12' && s.history?.[0]?.type === 'in' && s.history[0].date === '2024-03-12', 'date saved and "in" entry');
+    log(/In collection since/.test(D().querySelector('.sumline').textContent), 'summary: ' + D().querySelector('.sumline').textContent.trim());
+    change(D().getElementById('f-status'), 'restoring'); await wait(400);
+    // new location
+    const sel = D().getElementById('f-location'); const other = [...sel.options].find(o => o.value !== sel.value);
+    change(sel, other.value); await wait(400);
+    s = data().sets[id];
+    log(s.history.some(h => h.type === 'status' && h.from === 'incomplete' && h.to === 'restoring'), 'status change recorded');
+    log(s.history.some(h => h.type === 'move' && h.to === other.value), 'move recorded');
+    change(D().getElementById('f-status'), 'sold'); await until(() => D().getElementById('dlg')?.open);
+    D().getElementById('sd-price').value = '150'; await okDlg();
+    s = data().sets[id];
+    log(s.history.some(h => h.type === 'out' && h.amount === 150 && h.cur === 'EUR'), 'sale recorded with amount and currency');
+    D().querySelector('[data-tab=details]').click(); await until(() => D().querySelector('.timeline'));
+    log(D().querySelectorAll('.timeline .tl').length === 4, 'details shows 4 entries: ' + [...D().querySelectorAll('.tl span')].map(x => x.textContent).join(' | '));
+    const first = D().querySelector('[data-hist]'); change(first, '2025-01-01'); await wait(300);
+    log(data().sets[id].history.some(h => h.date === '2025-01-01'), 'date corrected');
+    D().querySelector('[data-hist-del]').click(); await wait(400);
+    log(data().sets[id].history.length === 3, 'entry deleted');
+    W().location.hash = '#/import/31124'; await until(() => D().getElementById('imp-date'));
+    D().getElementById('imp-date').value = '2023-08-21';
+    D().getElementById('imp-go').click(); await okDlg();
+    const n = Object.values(data().sets).find(x => x.number === '31124');
+    log(n && n.acquiredDate === '2023-08-21' && n.history?.[0]?.date === '2023-08-21', 'import with date');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>
+
