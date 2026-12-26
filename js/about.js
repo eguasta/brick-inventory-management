@@ -13,7 +13,7 @@ export const RELEASES = [
       'Wishlist keeps track of sets bought from it: origin and maximum price on the set, “Bought from the wishlist” history',
       'Value page: “Enter values” mode to type valuations for all sets in one list, with BrickLink price guide links',
       'New Analytics page (beta): collection, money and wishlist figures, spending per year, sets by status, theme, decade and storage location, most valuable sets and biggest gains',
-      'Add several sets at once from a list of set numbers (Add a set â Add several sets at once)',
+      'Add several sets at once from a list of set numbers (Add a set, then “Add several sets at once”)',
       'Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)',
     ],
   },
