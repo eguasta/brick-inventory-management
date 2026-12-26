@@ -2,6 +2,15 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
+    version: 'Unreleased',
+    unreleased: true,
+    date: 'changes since 0.6.0',
+    notes: [
+      'Box condition is asked only when there is a box (or its front panel); instructions condition only for paper instructions (not for none or digital)',
+      'Credits: author in the About page, footer and README',
+    ],
+  },
+  {
     version: '0.6.0',
     date: '26 Dec 2026',
     notes: [

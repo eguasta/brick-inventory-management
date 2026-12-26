@@ -12,6 +12,10 @@ import { askNewSet } from './add.js';
 
 const SET_TABS = [['condition', 'Condition'], ['work', 'Parts & work'], ['money', 'Money'], ['details', 'Details']];
 
+// The condition of the box or instructions is asked only when there is something on paper to judge.
+const hasBox = s => !!s.box && s.box !== 'no';
+const hasPaperInstr = s => !!s.instructions && !['no', 'digital'].includes(s.instructions);
+
 /* ---- money ---- */
 const range = g => !g || !(g.lots || g.qty) ? '<span class="meta">—</span>'
   : `<b>${money(g.qavg || g.avg)}</b><span class="meta">${money(g.min)} – ${money(g.max)}</span>`;
@@ -177,8 +181,8 @@ export function setPage(id) {
         <div class="f2">${sealed ? fixed('Physical state', 'Sealed in box') : pick('physical', 'physical', 'Physical state', s)}${sealed ? fixed('Parts condition', 'New, in bags') : pick('condition', 'condition', 'Parts condition', s)}</div>
         <div class="f2">${sealed ? fixed('Stickers', labelOf('stickers', 'unapplied') || 'Not applied') : pick('stickers', 'stickers', 'Stickers', s)}<span></span></div>
         <h2>Box &amp; instructions</h2>
-        <div class="f2">${sealed ? fixed('Box', labelOf('box', 'yes') || 'Yes') : pick('box', 'box', 'Box', s)}${pick('boxCond', 'paperCondition', 'Box condition', s)}</div>
-        <div class="f2">${sealed ? fixed('Instructions', labelOf('instructions', 'yes') || 'Yes') : pick('instructions', 'instructions', 'Instructions', s)}${sealed ? fixed('Instructions condition', 'Inside the box') : pick('instrCond', 'paperCondition', 'Instructions condition', s)}</div>
+        <div class="f2">${sealed ? fixed('Box', labelOf('box', 'yes') || 'Yes') : pick('box', 'box', 'Box', s)}${hasBox(s) ? pick('boxCond', 'paperCondition', 'Box condition', s) : '<span></span>'}</div>
+        <div class="f2">${sealed ? fixed('Instructions', labelOf('instructions', 'yes') || 'Yes') : pick('instructions', 'instructions', 'Instructions', s)}${sealed ? fixed('Instructions condition', 'Inside the box') : hasPaperInstr(s) ? pick('instrCond', 'paperCondition', 'Instructions condition', s) : '<span></span>'}</div>
         ${sealed ? '<p class="note">Some fields are fixed because the set is sealed.</p>' : ''}
       </div>
       <div class="col">
@@ -300,6 +304,8 @@ export const on = {
       const k = t.dataset.f;
       if (k === 'location' && t.value !== (s.location || '')) logMove(s, 'move', s.location, t.value);
       s[k] = store.NUMBER_FIELDS.has(k) ? numOrNull(t.value) : t.value.trim();
+      if (k === 'box' && !hasBox(s)) s.boxCond = '';
+      if (k === 'instructions' && !hasPaperInstr(s)) s.instrCond = '';
       store.changed(id); return true;
     }
     if (t.dataset.hist) {
