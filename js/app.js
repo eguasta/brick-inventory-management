@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import * as dbx from './dropbox.js';
 import * as store from './store.js';
 import * as cat from './catalog.js';
+import { RELEASES, LICENSE_NAME, LICENSE_TEXT } from './about.js';
 
 const { state } = store;
 const $ = (s, r = document) => r.querySelector(s);
@@ -73,7 +74,7 @@ function render() {
   document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === (r.name === 'set' ? 'sets' : r.name) ? 'page' : 'false'));
   if (!dbx.isLinked()) { $('#nav').hidden = true; view.innerHTML = connectPage(); return; }
   $('#nav').hidden = false;
-  const pages = { home, add: addPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, settings: settingsPage };
+  const pages = { home, about: aboutPage, add: addPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, settings: settingsPage };
   view.innerHTML = (pages[r.name] || home)(r.arg);
   hydratePhotos();
   if (r.name === 'add') { renderCatalogResults(); prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
@@ -143,12 +144,13 @@ function home() {
     ['#/restorations', 'Restorations', restoring ? `${restoring} in progress` : 'None in progress', 'i-tools'],
     ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin'],
     ['#/settings', 'Settings', 'Lists and Dropbox', 'i-gear'],
+    ['#/about', 'About', 'v' + CONFIG.version + ' · licence', 'i-info'],
   ];
   return `<section class="dash">
     <h1>Your collection</h1>
     <div class="stats">${stats.map(([v, l, hot]) => `<div class="stat${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>
     <div class="tiles">
-      <a class="tile add" href="#/add"><svg><use href="#i-plus"/></svg><b>Add a set</b><span>Search the catalog</span></a>
+      <a class="tile add" href="#/add"><svg><use href="#i-plus"/></svg><b>Add a set</b><span>From the catalog</span></a>
       ${tiles.map(([h, t, sub, ic]) => `<a class="tile" href="${h}"><svg><use href="#${ic}"/></svg><b>${t}</b><span>${esc(sub)}</span></a>`).join('')}
     </div>
   </section>
@@ -442,8 +444,34 @@ function settingsPage() {
       <form class="li add" data-li-add="${d.key}"><input id="a-${d.key}" placeholder="New item" aria-label="New item for ${esc(d.label)}"><button class="pri">Add</button></form>
     </details>`).join('')}
     <h2>About</h2>
-    <p class="note">Set catalog and images by <a href="https://rebrickable.com" target="_blank" rel="noopener">Rebrickable</a>${cat.catalog() ? ', updated ' + esc(cat.catalog().updated) : ''}.</p>
-    <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)}${CONFIG.repoUrl.length > 20 ? ` · <a href="${esc(CONFIG.repoUrl)}" target="_blank" rel="noopener">Source code</a>` : ''}</p>
+    <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)} · <a href="#/about">Release notes and licence</a></p>
+  </section>`;
+}
+
+/* ================= about ================= */
+function aboutPage() {
+  const ext = (h, t) => `<a href="${h}" target="_blank" rel="noopener">${t}</a>`;
+  return `<section class="about">
+    <div class="head"><h1>About</h1></div>
+    <dl>
+      <dt>App</dt><dd>${esc(CONFIG.appName)}</dd>
+      <dt>Version</dt><dd>${esc(CONFIG.version)}</dd>
+      <dt>Licence</dt><dd>${esc(LICENSE_NAME)} — free and open source</dd>
+      <dt>Source code</dt><dd>${ext(esc(CONFIG.repoUrl), 'GitHub repository')}</dd>
+      <dt>Your data</dt><dd>Only in your own Dropbox (<code>inventory.json</code> and <code>photos/</code>). Nothing is sent anywhere else.</dd>
+    </dl>
+    <h2>Release notes</h2>
+    ${RELEASES.map(r => `<div class="rel"><h3>Version ${esc(r.version)} <small class="meta" style="display:inline">${esc(r.date)}</small></h3>
+      <ul>${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`).join('')}
+    <h2>Credits</h2>
+    <ul>
+      <li>Set catalog and set images: ${ext('https://rebrickable.com', 'Rebrickable')}${cat.catalog() ? ' (catalog updated ' + esc(cat.catalog().updated) + ')' : ''}</li>
+      <li>Storage: ${ext('https://www.dropbox.com', 'Dropbox')} API</li>
+      <li>Font: Rubik, ${ext('https://fonts.google.com/specimen/Rubik', 'Google Fonts')} (SIL Open Font License)</li>
+    </ul>
+    <p class="note">LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this app.</p>
+    <h2>Licence</h2>
+    <pre class="lic">${esc(LICENSE_TEXT)}</pre>
   </section>`;
 }
 const openLists = new Set();

@@ -85,3 +85,9 @@ manifest.webmanifest  install on home screen
   "deleted": { "<id>": 0 }
 }
 ```
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Set catalog data and images by [Rebrickable](https://rebrickable.com).
+LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this app.
+
