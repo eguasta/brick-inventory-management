@@ -17,6 +17,7 @@ Released versions are also on the [GitHub releases](https://github.com/eguasta/b
 - Value page: "Enter values" mode to type valuations for all sets in one list, with BrickLink price guide links
 - New Analytics page (beta): collection, money and wishlist figures, spending per year, sets by status, theme,
   decade and storage location, most valuable sets and biggest gains
+- Add several sets at once from a list of set numbers
 - Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)
 
 ## 0.5.0 — 26 Dec 2026

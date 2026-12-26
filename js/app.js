@@ -86,12 +86,12 @@ function render() {
   pendingRender = false;
   const active = document.activeElement?.id;
   const r = route();
-  const navName = { set: 'sets', wishadd: 'wishlist', wish: 'wishlist' }[r.name] || r.name;
+  const navName = { set: 'sets', import: 'sets', wishadd: 'wishlist', wish: 'wishlist' }[r.name] || r.name;
   document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === navName ? 'page' : 'false'));
   $('#gear').setAttribute('aria-current', r.name === 'settings' ? 'page' : 'false');
   if (!dbx.isLinked()) { $('#nav').hidden = true; $('#gear').hidden = true; view.innerHTML = connectPage(); return; }
   $('#nav').hidden = false; $('#gear').hidden = false;
-  const pages = { home, about: aboutPage, add: addPage, wishadd: wishAddPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage,
+  const pages = { home, about: aboutPage, add: addPage, import: importPage, wishadd: wishAddPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage,
     locations: locationsPage, sold: soldPage, value: valuePage, analytics: analyticsPage, wishlist: wishlistPage, wish: wishPage, settings: settingsPage };
   view.innerHTML = (pages[r.name] || home)(r.arg);
   hydratePhotos();
@@ -235,6 +235,7 @@ function addPage(linkTo) {
     <input id="cat-q" type="search" placeholder="Set number or name, e.g. 6080 or castle" value="${esc(catQuery)}" aria-label="Search the catalog" autocomplete="off">
     <div id="cat-res" class="catres"></div>
     ${target ? '' : '<p class="note">Not in the catalog (a MOC or a very rare set)? <button id="add-manual" class="linkbtn">Add it manually</button></p>'}
+    ${target ? '' : '<p class="note">Have a list of set numbers? <a href="#/import">Add several sets at once</a></p>'}
     <p class="note">Set catalog by <a href="https://rebrickable.com" target="_blank" rel="noopener">Rebrickable</a>, updated weekly.</p>
   </section>`;
 }
@@ -1132,6 +1133,38 @@ async function askNewSet(title, pre = {}) {
   if (s.status === SEALED) Object.assign(s, { box: 'yes', instructions: 'yes', stickers: 'unapplied' });
   return s;
 }
+// Adds many sets at once from a list of set numbers (only the number and the status; details are filled in later).
+// The list can come in the address: #/import/76972,60400,...
+const parseNumbers = txt => [...String(txt).matchAll(/\b(\d{3,7}(?:-\d{1,2})?)\b/g)].map(m => m[1]);
+const inCollection = num => owned().some(([, s]) => s.number === num.replace(/-1$/, '') || s.catalogNum === num || s.catalogNum === num + '-1');
+function importPage(arg) {
+  const pre = parseNumbers(arg || '').join('\n');
+  return `<section>
+    <div class="head"><a class="back" href="#/add">← Add a set</a><h1>Add several sets</h1></div>
+    <p class="note">One set number per line (or separated by commas or spaces). Each becomes a set with only its number and the status below: open each one later to complete it.</p>
+    <div class="cols"><div class="col">
+      <label>Set numbers<textarea id="imp-list" rows="10" placeholder="76972&#10;60400&#10;21336">${esc(pre)}</textarea></label>
+    </div><div class="col">
+      <label>Collection status<select id="imp-status">${list('status').filter(x => x.id !== SOLD).map(x => `<option value="${esc(x.id)}"${x.id === INCOMPLETE ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" id="imp-skip" checked> Skip numbers already in the collection</label>
+      <p class="note" id="imp-count"></p>
+      <button id="imp-go" class="pri">Add the sets</button>
+    </div></div>
+  </section>`;
+}
+async function importSets() {
+  const nums = [...new Set(parseNumbers($('#imp-list').value))];
+  const skip = $('#imp-skip').checked, status = $('#imp-status').value;
+  const todo = skip ? nums.filter(n => !inCollection(n)) : nums;
+  if (!todo.length) { toast(nums.length ? 'All these sets are already in the collection' : 'No set numbers found'); return; }
+  if (!await ask({ title: `Add ${todo.length} ${todo.length === 1 ? 'set' : 'sets'}?`, ok: 'Add',
+    body: `<p>${todo.map(esc).join(', ')}</p><p class="note">Status: ${esc(labelOf('status', status))}${nums.length > todo.length ? ` · ${nums.length - todo.length} skipped (already in the collection)` : ''}</p>` })) return;
+  const t = Date.now();
+  todo.forEach((n, i) => { sets()[uid()] = { number: n.replace(/-1$/, ''), name: '', status, missing: [], restorations: [], created: t + i, updated: t }; });
+  store.changed();
+  location.hash = '#/sets'; toast(`${todo.length} ${todo.length === 1 ? 'set' : 'sets'} added`);
+}
+
 async function addSet() {
   const base = await askNewSet('Add a set manually'); if (!base) return;
   const id = uid();
@@ -1219,6 +1252,7 @@ view.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = currentSetId(), s = id && sets()[id];
   if (b.id === 'add-manual') return addSet();
+  if (b.id === 'imp-go') return importSets();
   if (b.id === 'val-edit') { valueEdit = !valueEdit; render(); return; }
   if (b.dataset.cat && route().name === 'wishadd') {
     const row = cat.catalog()?.byNum.get(b.dataset.cat); if (!row) return;
