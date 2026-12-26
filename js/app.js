@@ -1141,11 +1141,11 @@ function importPage(arg) {
   const pre = parseNumbers(arg || '').join('\n');
   return `<section>
     <div class="head"><a class="back" href="#/add">← Add a set</a><h1>Add several sets</h1></div>
-    <p class="note">One set number per line (or separated by commas or spaces). Each becomes a set with only its number and the status below: open each one later to complete it.</p>
+    <p class="note">One set number per line (or separated by commas or spaces). Each becomes a set with its number and the status below. Name, year, theme, pieces and picture are filled in from the catalog when the number is found; complete the rest later.</p>
     <div class="cols"><div class="col">
       <label>Set numbers<textarea id="imp-list" rows="10" placeholder="76972&#10;60400&#10;21336">${esc(pre)}</textarea></label>
     </div><div class="col">
-      <label>Collection status<select id="imp-status">${list('status').filter(x => x.id !== SOLD).map(x => `<option value="${esc(x.id)}"${x.id === INCOMPLETE ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+      <label>Collection status<select id="imp-status">${list('status').filter(x => x.id !== SOLD).map(x => `<option value="${esc(x.id)}"${x.id === TO_CHECK ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" id="imp-skip" checked> Skip numbers already in the collection</label>
       <p class="note" id="imp-count"></p>
       <button id="imp-go" class="pri">Add the sets</button>
@@ -1163,6 +1163,34 @@ async function importSets() {
   todo.forEach((n, i) => { sets()[uid()] = { number: n.replace(/-1$/, ''), name: '', status, missing: [], restorations: [], created: t + i, updated: t }; });
   store.changed();
   location.hash = '#/sets'; toast(`${todo.length} ${todo.length === 1 ? 'set' : 'sets'} added`);
+  fillFromCatalog();
+}
+
+// Sets that need checking, or that have only a number, get their details from the catalog by set number.
+// Only empty fields are filled. Bare sets from an earlier import (number only, status Incomplete,
+// nothing else recorded) are moved to Needs checking.
+const isBare = s => !s.name && !s.catalogNum && !s.location && !s.acquisition && !(s.missing || []).length && !(s.restorations || []).length && !(s.costs || []).length;
+const fillTried = new Set();
+let filling = false;
+async function fillFromCatalog() {
+  if (filling || !state.loaded) return;
+  const todo = Object.entries(sets()).filter(([id, s]) => !isSold(s) && s.number && !s.catalogNum && !fillTried.has(id) && (!s.name || s.status === TO_CHECK));
+  if (!todo.length) return;
+  filling = true;
+  try { await cat.loadCatalog(); } catch { filling = false; return; }
+  let n = 0;
+  const now = Date.now();
+  for (const [id, s] of todo) {
+    fillTried.add(id);
+    const bare = isBare(s);
+    if (bare && s.status === INCOMPLETE && list('status').some(x => x.id === TO_CHECK)) { s.status = TO_CHECK; s.updated = now; }
+    const num = String(s.number).trim(), row = cat.catalog()?.byNum.get(/-\d+$/.test(num) ? num : num + '-1');
+    if (row) { applyCatalog(s, row, false); s.updated = now; n++; }
+    else if (bare) s.updated = now;
+  }
+  filling = false;
+  if (todo.some(([, s]) => s.updated === now)) store.changed();
+  if (n) toast(`Details filled in from the catalog for ${n} ${n === 1 ? 'set' : 'sets'}`);
 }
 
 async function addSet() {
@@ -1445,7 +1473,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--hh', head
 store.subscribe(kind => {
   if (kind === 'sync') renderSync();
   else if (kind === 'unlinked') { connectError = state.msg; render(); }
-  else { applyLook(settings().look); rerender(); }
+  else { applyLook(settings().look); rerender(); fillFromCatalog(); }
 });
 addEventListener('beforeunload', e => { if (state.dirty) { store.flush(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => {
