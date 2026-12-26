@@ -1,0 +1,498 @@
+import { CONFIG } from './config.js';
+import * as dbx from './dropbox.js';
+import * as store from './store.js';
+
+const { state } = store;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fmtDate = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : esc(s); };
+const money = n => (n || n === 0) && !isNaN(n) ? Number(n).toLocaleString(undefined, { style: 'currency', currency: 'EUR' }) : '';
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+
+const view = $('#view');
+const sets = () => state.data.sets;
+const list = k => state.data.lists[k] || [];
+const labelOf = (k, id) => list(k).find(x => x.id === id)?.label || '';
+const missingOf = s => (s.missing || []).reduce((a, p) => a + Math.max(0, (+p.need || 0) - (+p.have || 0)), 0);
+const setTitle = s => [s.number, s.name].filter(Boolean).join(' · ') || 'Untitled set';
+const byNumber = (a, b) => String(a.number || '').localeCompare(String(b.number || ''), undefined, { numeric: true });
+
+function toast(t) {
+  const e = $('#toast'); e.textContent = t; e.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (e.hidden = true), 3500);
+}
+
+function statusTag(id) {
+  const it = list('status').find(x => x.id === id);
+  if (!it) return '';
+  const c = /^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#7a7d86';
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const ink = (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#1b1b1f' : '#fff';
+  return `<span class="tag" style="background:${c};color:${ink}">${esc(it.label)}</span>`;
+}
+
+const photoBox = (s, cls = 'ph') => `<div class="${cls}">${s.photo
+  ? `<img data-photo="${esc(s.photo)}" alt="Photo of set ${esc(s.number)}">`
+  : `<span class="ph-num">${esc(s.number || '?')}</span>`}</div>`;
+
+function hydratePhotos() {
+  view.querySelectorAll('img[data-photo]:not([src])').forEach(img => {
+    store.photoURL(img.dataset.photo).then(u => { img.src = u; })
+      .catch(() => { const s = document.createElement('span'); s.className = 'ph-num small'; s.textContent = 'Photo not available'; img.replaceWith(s); });
+  });
+}
+
+/* ================= routing ================= */
+function route() {
+  const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  return { name: name || 'home', arg: arg ? decodeURIComponent(arg) : '' };
+}
+const ui = { q: '', status: '', location: '', box: '', instructions: '', theme: '' };
+let connectError = '';
+let pendingRender = false;
+
+const typing = () => { const a = document.activeElement; return a && view.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|file|color)$/.test(a.type))); };
+
+function render() {
+  pendingRender = false;
+  const active = document.activeElement?.id;
+  const r = route();
+  document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === (r.name === 'set' ? 'sets' : r.name) ? 'page' : 'false'));
+  if (!dbx.isLinked()) { $('#nav').hidden = true; view.innerHTML = connectPage(); return; }
+  $('#nav').hidden = false;
+  const pages = { home, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, settings: settingsPage };
+  view.innerHTML = (pages[r.name] || home)(r.arg);
+  hydratePhotos();
+  if (r.name === 'settings') loadAccount();
+  if (active) { const el = document.getElementById(active); if (el) el.focus({ preventScroll: true }); }
+}
+function rerender() { if (typing()) pendingRender = true; else render(); }
+view.addEventListener('focusout', () => setTimeout(() => { if (pendingRender && !typing()) render(); }, 0));
+addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+
+/* ================= sync status ================= */
+function renderSync() {
+  const e = $('#sync');
+  const t = { loading: 'Syncing…', saving: 'Saving…', pending: 'Unsaved changes', saved: 'Saved to Dropbox', offline: 'Offline — changes kept on this device', error: state.msg, idle: '' }[state.sync] ?? '';
+  e.textContent = dbx.isLinked() ? t : '';
+  e.className = 'sync ' + state.sync;
+  e.title = state.msg || '';
+}
+
+/* ================= connect ================= */
+function connectPage() {
+  const needKey = !dbx.appKey();
+  return `<section class="hero">
+    <h1>Brick Inventory Management</h1>
+    <p class="lead">Keep track of your sets, missing parts, restorations and where everything is stored. Your data lives in your own Dropbox, in <b>Apps/…/inventory.json</b>.</p>
+    ${connectError ? `<p class="err">${esc(connectError)}</p>` : ''}
+    ${needKey ? `<form id="keyform" class="card f1">
+      <h2>Set up Dropbox</h2>
+      <p>Paste the <b>App key</b> of your Dropbox app. You only need to do this once per device, until it is saved in the app's configuration.</p>
+      <label>Dropbox App key<input id="appkey" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <p class="note">The redirect URI to register in the Dropbox app is:<br><code>${esc(dbx.getRedirectUri())}</code></p>
+      <button class="pri">Save key</button></form>`
+    : `<button class="pri big" id="link">Link Dropbox</button>
+       <p class="note">You will sign in on Dropbox and allow access to the app's own folder only.</p>`}
+  </section>`;
+}
+
+/* ================= home / dashboard ================= */
+function home() {
+  const all = Object.values(sets());
+  const n = id => all.filter(s => s.status === id).length;
+  const missing = all.reduce((a, s) => a + missingOf(s), 0);
+  const restoring = n('restoring');
+  const spent = all.reduce((a, s) => a + num(s.price) + (s.restorations || []).reduce((b, r) => b + num(r.cost), 0), 0);
+  const recent = Object.entries(sets()).sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0)).slice(0, 5);
+  const stats = [
+    [all.length, 'sets'], [n('complete') + n('sealed'), 'complete'], [restoring, 'in restoration'],
+    [missing, 'missing parts', missing > 0], [money(spent) || money(0), 'spent'],
+  ];
+  const tiles = [
+    ['#/sets', 'My sets', `${all.length} in the collection`, 'i-sets'],
+    ['#/parts', 'Parts to find', missing ? `${missing} missing` : 'Nothing missing', 'i-parts'],
+    ['#/restorations', 'Restorations', restoring ? `${restoring} in progress` : 'None in progress', 'i-tools'],
+    ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin'],
+    ['#/settings', 'Settings', 'Lists and Dropbox', 'i-gear'],
+  ];
+  return `<section class="dash">
+    <h1>Your collection</h1>
+    <div class="stats">${stats.map(([v, l, hot]) => `<div class="stat${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>
+    <div class="tiles">
+      <button class="tile add" id="add-set"><svg><use href="#i-plus"/></svg><b>Add a set</b><span>New entry</span></button>
+      ${tiles.map(([h, t, sub, ic]) => `<a class="tile" href="${h}"><svg><use href="#${ic}"/></svg><b>${t}</b><span>${esc(sub)}</span></a>`).join('')}
+    </div>
+    <h2>Recently updated</h2>
+    ${recent.length ? `<div class="rows">${recent.map(([id, s]) => setRow(id, s)).join('')}</div>`
+      : `<p class="empty">${state.loaded ? 'No sets yet. Add your first one.' : 'Loading…'}</p>`}
+  </section>`;
+}
+const setRow = (id, s) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
+  <span><b>${esc(setTitle(s))}</b><span class="meta">${[labelOf('themes', s.theme), s.year].filter(Boolean).map(esc).join(' · ')}</span></span>
+  ${statusTag(s.status)}</a>`;
+
+/* ================= sets list ================= */
+function filterSelect(key, listKey, all) {
+  return `<select id="flt-${key}" data-flt="${key}" aria-label="${all}"><option value="">${all}</option>
+    ${list(listKey).map(x => `<option value="${esc(x.id)}"${ui[key] === x.id ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}
+    ${key === 'location' ? `<option value="__none"${ui.location === '__none' ? ' selected' : ''}>No location</option>` : ''}</select>`;
+}
+function setsPage() {
+  const q = ui.q.trim().toLowerCase();
+  const all = Object.entries(sets());
+  const rows = all.filter(([, s]) =>
+    (!ui.status || s.status === ui.status) &&
+    (!ui.location || (ui.location === '__none' ? !s.location : s.location === ui.location)) &&
+    (!ui.box || s.box === ui.box) && (!ui.instructions || s.instructions === ui.instructions) &&
+    (!ui.theme || s.theme === ui.theme) &&
+    (!q || [s.number, s.name, labelOf('themes', s.theme), s.notes].join(' ').toLowerCase().includes(q))
+  ).sort((a, b) => byNumber(a[1], b[1]));
+  const anyFilter = ui.q || ui.status || ui.location || ui.box || ui.instructions || ui.theme;
+  return `<section>
+    <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}</small></h1><button class="pri" id="add-set">+ Add a set</button></div>
+    <div class="filters">
+      <input id="flt-q" type="search" data-flt="q" placeholder="Search number, name, theme, notes" value="${esc(ui.q)}" aria-label="Search">
+      ${filterSelect('status', 'status', 'Any status')}${filterSelect('location', 'locations', 'Any location')}
+      ${filterSelect('theme', 'themes', 'Any theme')}${filterSelect('box', 'box', 'Box: any')}${filterSelect('instructions', 'instructions', 'Instructions: any')}
+      ${anyFilter ? '<button id="flt-clear">Clear filters</button>' : ''}
+    </div>
+    ${!all.length ? `<p class="empty">${state.loaded ? 'No sets yet. Press “Add a set” to create the first one.' : 'Loading…'}</p>`
+      : !rows.length ? '<p class="empty">No sets match these filters.</p>'
+      : `<div class="grid">${rows.map(([id, s]) => { const m = missingOf(s); return `<a class="card set" href="#/set/${encodeURIComponent(id)}">
+        ${photoBox(s)}
+        <span class="in"><span class="num">${esc(s.number || 'No number')}</span><b class="nm">${esc(s.name || 'Untitled')}</b>
+        <span class="meta">${[labelOf('themes', s.theme), s.year, labelOf('locations', s.location)].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</span>
+        <span class="tags">${statusTag(s.status)}${s.box === 'yes' ? '<span class="tag soft">Box</span>' : ''}${s.instructions === 'yes' ? '<span class="tag soft">Instructions</span>' : ''}</span>
+        ${(s.missing || []).length ? `<span class="miss${m ? '' : ' ok'}">${m ? m + ' parts missing' : 'All parts found'}</span>` : ''}</span></a>`; }).join('')}</div>`}
+  </section>`;
+}
+
+/* ================= set detail ================= */
+function pick(field, listKey, text, s) {
+  const v = s[field] || '';
+  const known = list(listKey).some(x => x.id === v);
+  return `<label>${text}<select id="f-${field}" data-f="${field}"><option value="">—</option>
+    ${list(listKey).map(x => `<option value="${esc(x.id)}"${x.id === v ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}
+    ${v && !known ? `<option value="${esc(v)}" selected>(removed item)</option>` : ''}</select></label>`;
+}
+const text = (field, label, s, extra = '') => `<label>${label}<input id="f-${field}" data-f="${field}" value="${esc(s[field])}" ${extra}></label>`;
+
+function setPage(id) {
+  const s = sets()[id];
+  if (!s) return `<p class="empty">${state.loaded ? 'This set does not exist (it may have been deleted).' : 'Loading…'}</p><p><a href="#/sets">Back to my sets</a></p>`;
+  const parts = s.missing || [], m = missingOf(s);
+  const rest = [...(s.restorations || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const restCost = rest.reduce((a, r) => a + num(r.cost), 0);
+  return `<section class="detail" data-set="${esc(id)}">
+    <div class="head"><a href="#/sets" class="back">← My sets</a><h1>${esc(setTitle(s))}</h1>${statusTag(s.status)}</div>
+    <div class="cols">
+      <div class="col">
+        ${photoBox(s, 'ph big')}
+        <div class="row2"><label class="filebtn">${s.photo ? 'Change photo' : 'Add photo'}<input type="file" id="f-photo" accept="image/*"></label>
+        ${s.photo ? '<button id="photo-del">Remove photo</button>' : ''}</div>
+        <h2>Details</h2>
+        <div class="f2">${text('number', 'Set number', s, 'inputmode="numeric" placeholder="e.g. 6080"')}${text('year', 'Year', s, 'inputmode="numeric"')}</div>
+        ${text('name', 'Name', s)}
+        <div class="f2">${pick('theme', 'themes', 'Theme', s)}${pick('location', 'locations', 'Storage location', s)}</div>
+        <div class="f2">${text('price', 'Price paid (€)', s, 'inputmode="decimal"')}${text('acquired', 'Acquired (where / when)', s)}</div>
+        <h2>Status</h2>
+        <div class="f2">${pick('status', 'status', 'Collection status', s)}${pick('physical', 'physical', 'Physical state', s)}</div>
+        <div class="f2">${pick('condition', 'condition', 'Parts condition', s)}${pick('stickers', 'stickers', 'Stickers', s)}</div>
+        <h2>Box &amp; instructions</h2>
+        <div class="f2">${pick('box', 'box', 'Box', s)}${pick('boxCond', 'paperCondition', 'Box condition', s)}</div>
+        <div class="f2">${pick('instructions', 'instructions', 'Instructions', s)}${pick('instrCond', 'paperCondition', 'Instructions condition', s)}</div>
+        <label>Notes<textarea id="f-notes" data-f="notes">${esc(s.notes)}</textarea></label>
+        <p class="note">Changes are saved automatically.</p>
+      </div>
+      <div class="col">
+        <h2>Missing parts <small>${parts.length ? (m ? m + ' to find' : 'all found') : ''}</small></h2>
+        ${parts.map(p => { const done = (+p.have || 0) >= (+p.need || 0); return `<div class="prow${done ? ' done' : ''}">
+          <span class="pn"><b>${esc(p.code || '—')}</b> ${esc(p.color)}${p.desc ? ' — ' + esc(p.desc) : ''}</span>
+          <span class="qty"><button id="pm-${esc(p.id)}" data-part="${esc(p.id)}" data-d="-1" aria-label="One fewer found">−</button>
+          <span>${+p.have || 0}/${+p.need || 0}</span>
+          <button id="pp-${esc(p.id)}" data-part="${esc(p.id)}" data-d="1" aria-label="One more found">+</button>
+          <button class="x" data-part-del="${esc(p.id)}" aria-label="Delete row">✕</button></span></div>`; }).join('') || '<p class="note">No missing parts recorded.</p>'}
+        <form class="addbox" id="add-part">
+          <div class="f3"><label>Part number<input id="p-code" placeholder="e.g. 3001" autocapitalize="off"></label>
+          <label>Colour<input id="p-color" placeholder="e.g. Red"></label>
+          <label>Qty<input id="p-need" type="number" min="1" value="1" inputmode="numeric"></label></div>
+          <label>Description (optional)<input id="p-desc" placeholder="e.g. Brick 2×4"></label>
+          <button class="pri">Add missing part</button>
+        </form>
+        <p class="note">Use + and − to record how many you have found; the row is crossed out when complete.</p>
+
+        <h2>Restoration log <small>${restCost ? money(restCost) + ' spent' : ''}</small></h2>
+        ${rest.map(r => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}${r.note ? '<br>' + esc(r.note) : ''}</span>
+          <button class="x" data-rest-del="${esc(r.id)}" aria-label="Delete entry">✕</button></div>`).join('') || '<p class="note">No work recorded yet.</p>'}
+        <form class="addbox" id="add-rest">
+          <div class="f3"><label>Work<select id="r-type">${list('restoreTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
+          <label>Date<input id="r-date" type="date" value="${today()}"></label>
+          <label>Cost (€)<input id="r-cost" inputmode="decimal"></label></div>
+          <label>Note<input id="r-note" placeholder="e.g. Washed in lukewarm water, air dried"></label>
+          <button class="pri">Add to log</button>
+        </form>
+        <div class="danger"><button class="x" id="set-del">Delete this set</button></div>
+      </div>
+    </div>
+  </section>`;
+}
+
+/* ================= parts to find ================= */
+function shopping() {
+  const map = new Map();
+  for (const [id, s] of Object.entries(sets())) for (const p of s.missing || []) {
+    const q = (+p.need || 0) - (+p.have || 0); if (q <= 0) continue;
+    const k = (p.code || '').trim().toLowerCase() + '|' + (p.color || '').trim().toLowerCase();
+    const e = map.get(k) || { code: p.code, color: p.color, desc: p.desc, q: 0, sets: [] };
+    e.q += q; e.desc ||= p.desc; e.sets.push([id, s.number || s.name || 'Untitled']); map.set(k, e);
+  }
+  return [...map.values()].sort((a, b) => String(a.code || '').localeCompare(String(b.code || ''), undefined, { numeric: true }));
+}
+function partsPage() {
+  const l = shopping(), total = l.reduce((a, e) => a + e.q, 0);
+  return `<section>
+    <div class="head"><h1>Parts to find <small>${total ? total + ' pieces, ' + l.length + ' different' : ''}</small></h1>${l.length ? '<button id="copy-parts">Copy list</button>' : ''}</div>
+    ${l.length ? `<p class="note">Identical parts needed by different sets are added together.</p>
+      <div class="plist">${l.map(e => `<div class="prow shop"><span class="q">${e.q}×</span>
+      <span class="pn"><b>${esc(e.code || 'No number')}</b> ${esc(e.color)}${e.desc ? ' — ' + esc(e.desc) : ''}<br>
+      <span class="meta">For: ${e.sets.map(([id, n]) => `<a href="#/set/${encodeURIComponent(id)}">${esc(n)}</a>`).join(', ')}</span></span>
+      ${e.code ? `<a class="ext" href="https://www.bricklink.com/v2/catalog/catalogitem.page?P=${encodeURIComponent(e.code)}" target="_blank" rel="noopener">BrickLink</a>` : '<span></span>'}</div>`).join('')}</div>`
+    : '<p class="empty">Nothing to find. Missing parts you record in a set appear here.</p>'}
+  </section>`;
+}
+
+/* ================= restorations ================= */
+function restorationsPage() {
+  const ongoing = Object.entries(sets()).filter(([, s]) => s.status === 'restoring').sort((a, b) => byNumber(a[1], b[1]));
+  const log = Object.entries(sets()).flatMap(([id, s]) => (s.restorations || []).map(r => ({ ...r, setId: id, set: s })))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const cost = log.reduce((a, r) => a + num(r.cost), 0);
+  const restLabel = labelOf('status', 'restoring') || 'In restoration';
+  return `<section>
+    <div class="head"><h1>Restorations</h1></div>
+    <h2>${esc(restLabel)} <small>${ongoing.length}</small></h2>
+    ${ongoing.length ? `<div class="rows">${ongoing.map(([id, s]) => setRow(id, s)).join('')}</div>`
+      : `<p class="note">No set has the status “${esc(restLabel)}”.</p>`}
+    <h2>All work <small>${log.length ? log.length + ' entries' + (cost ? ', ' + money(cost) : '') : ''}</small></h2>
+    ${log.length ? log.slice(0, 100).map(r => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}
+      <br><a href="#/set/${encodeURIComponent(r.setId)}">${esc(setTitle(r.set))}</a>${r.note ? ' — ' + esc(r.note) : ''}</span></div>`).join('')
+      : '<p class="note">Work you add to a set’s restoration log appears here.</p>'}
+  </section>`;
+}
+
+/* ================= storage locations ================= */
+function locationsPage() {
+  const all = Object.entries(sets());
+  const groups = [...list('locations').map(l => [l.id, l.label]), ['', 'No location']]
+    .map(([lid, name]) => [lid, name, all.filter(([, s]) => (s.location || '') === lid || (!lid && s.location && !list('locations').some(l => l.id === s.location))).sort((a, b) => byNumber(a[1], b[1]))])
+    .filter(([lid, , rows]) => lid || rows.length);
+  return `<section>
+    <div class="head"><h1>Storage</h1></div>
+    <form class="addbox inline" id="add-loc"><label>New storage location<input id="loc-new" placeholder="e.g. Shelf A, drawer 3"></label><button class="pri">Add</button></form>
+    ${!list('locations').length ? '<p class="note">Add the places where you keep your sets, then choose one in each set.</p>' : ''}
+    ${groups.map(([lid, name, rows]) => `<div class="loc"><h2>${esc(name)} <small>${rows.length} ${rows.length === 1 ? 'set' : 'sets'}</small></h2>
+      ${rows.length ? `<div class="rows">${rows.map(([id, s]) => setRow(id, s)).join('')}</div>` : '<p class="note">Empty.</p>'}</div>`).join('')}
+    <p class="note">Rename, reorder or delete locations in <a href="#/settings">Settings</a>.</p>
+  </section>`;
+}
+
+/* ================= settings ================= */
+function usage(listKey, id) {
+  if (listKey === 'restoreTypes') return Object.values(sets()).reduce((a, s) => a + (s.restorations || []).filter(r => r.type === id).length, 0);
+  const f = store.LIST_FIELDS[listKey] || [];
+  return Object.values(sets()).filter(s => f.some(k => s[k] === id)).length;
+}
+function settingsPage() {
+  return `<section class="settings">
+    <div class="head"><h1>Settings</h1></div>
+    <h2>Dropbox</h2>
+    <div class="card f1">
+      <p id="acct">Linked to Dropbox.</p>
+      <p class="note">Data file: <code>Dropbox/Apps/&lt;your app folder&gt;/inventory.json</code>, photos in <code>/photos</code>.</p>
+      <div class="row2"><button id="sync-now">Sync now</button><button class="x" id="unlink">Unlink this device</button></div>
+    </div>
+    <h2>Lists</h2>
+    <p class="note">Rename, reorder, add or delete the choices used in your sets. Renaming updates every set automatically.</p>
+    ${store.LIST_DEFS.map(d => `<details class="card lst" id="lst-${d.key}"${openLists.has(d.key) ? ' open' : ''}>
+      <summary><b>${esc(d.label)}</b> <span class="meta">${list(d.key).length} items</span></summary>
+      ${list(d.key).map((x, i, a) => `<div class="li">
+        ${d.colors ? `<input type="color" id="c-${d.key}-${esc(x.id)}" data-li-color="${d.key}" data-id="${esc(x.id)}" value="${esc(x.color || '#7a7d86')}" aria-label="Colour of ${esc(x.label)}">` : ''}
+        <input id="n-${d.key}-${esc(x.id)}" data-li-name="${d.key}" data-id="${esc(x.id)}" value="${esc(x.label)}" aria-label="Name">
+        <button id="u-${d.key}-${esc(x.id)}" data-li-move="${d.key}" data-id="${esc(x.id)}" data-d="-1" aria-label="Move up"${i ? '' : ' disabled'}>↑</button>
+        <button id="d-${d.key}-${esc(x.id)}" data-li-move="${d.key}" data-id="${esc(x.id)}" data-d="1" aria-label="Move down"${i < a.length - 1 ? '' : ' disabled'}>↓</button>
+        <button class="x" data-li-del="${d.key}" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.label)}">✕</button></div>`).join('') || '<p class="note">No items yet.</p>'}
+      <form class="li add" data-li-add="${d.key}"><input id="a-${d.key}" placeholder="New item" aria-label="New item for ${esc(d.label)}"><button class="pri">Add</button></form>
+    </details>`).join('')}
+    <h2>About</h2>
+    <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)}${CONFIG.repoUrl.length > 20 ? ` · <a href="${esc(CONFIG.repoUrl)}" target="_blank" rel="noopener">Source code</a>` : ''}</p>
+  </section>`;
+}
+const openLists = new Set();
+async function loadAccount() {
+  try { const a = await dbx.account(); const e = $('#acct'); if (e) e.textContent = `Linked to Dropbox as ${a.name?.display_name || ''} (${a.email || ''}).`; } catch {}
+}
+
+/* ================= dialog ================= */
+function ask({ title, body, ok = 'OK', danger = false }) {
+  return new Promise(res => {
+    const d = $('#dlg');
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row2 end"><button value="cancel">Cancel</button><button value="ok" class="pri${danger ? ' danger-btn' : ''}">${esc(ok)}</button></div></form>`;
+    d.onclose = () => res(d.returnValue === 'ok' ? d : null);
+    d.returnValue = ''; d.showModal();
+  });
+}
+
+/* ================= actions ================= */
+function addSet() {
+  const id = uid();
+  sets()[id] = { number: '', name: '', status: 'to-check', missing: [], restorations: [], created: Date.now() };
+  store.changed(id);
+  location.hash = '#/set/' + id;
+  setTimeout(() => $('#f-number')?.focus(), 30);
+}
+const currentSetId = () => view.querySelector('[data-set]')?.dataset.set;
+const newId = label => (String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'item') + '-' + Math.random().toString(36).slice(2, 6);
+
+view.addEventListener('input', e => {
+  const f = e.target.dataset.flt;
+  if (f === 'q') { ui.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $('#flt-q'); el.focus(); el.setSelectionRange(pos, pos); }
+});
+
+view.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.flt && t.dataset.flt !== 'q') { ui[t.dataset.flt] = t.value; render(); return; }
+  const id = currentSetId(), s = id && sets()[id];
+  if (s && t.dataset.f) { s[t.dataset.f] = t.value.trim(); store.changed(id); return; }
+  if (s && t.id === 'f-photo' && t.files[0]) {
+    t.disabled = true; toast('Uploading photo…');
+    try {
+      const old = s.photo; s.photo = await store.uploadPhoto(id, t.files[0]); store.changed(id);
+      if (old) store.deletePhoto(old);
+      toast('Photo saved');
+    } catch (err) { toast(err.message || 'Photo upload failed'); t.disabled = false; }
+    return;
+  }
+  if (t.dataset.liName) {
+    const it = list(t.dataset.liName).find(x => x.id === t.dataset.id), v = t.value.trim();
+    if (it && v && v !== it.label) { it.label = v; store.listsChanged(); } else if (it) t.value = it.label;
+    return;
+  }
+  if (t.dataset.liColor) {
+    const it = list(t.dataset.liColor).find(x => x.id === t.dataset.id);
+    if (it) { it.color = t.value; store.listsChanged(); }
+  }
+});
+
+view.addEventListener('toggle', e => {
+  const k = e.target.id?.startsWith('lst-') && e.target.id.slice(4);
+  if (k) e.target.open ? openLists.add(k) : openLists.delete(k);
+}, true);
+
+view.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = currentSetId(), s = id && sets()[id];
+  if (b.id === 'add-set') return addSet();
+  if (b.id === 'link') { try { await dbx.link(); } catch (err) { connectError = err.message; render(); } return; }
+  if (b.id === 'flt-clear') { Object.keys(ui).forEach(k => (ui[k] = '')); render(); return; }
+  if (b.id === 'copy-parts') {
+    const txt = shopping().map(p => `${p.q}x ${p.code || ''} ${p.color || ''}${p.desc ? ' - ' + p.desc : ''} (${p.sets.map(x => x[1]).join(', ')})`).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('List copied'); } catch { toast('Could not copy'); }
+    return;
+  }
+  if (b.id === 'sync-now') { await store.flush(); await store.refresh(); return; }
+  if (b.id === 'unlink') {
+    if (!await ask({ title: 'Unlink this device?', body: '<p>Your data stays in Dropbox. This device forgets the link and its local copy.</p>', ok: 'Unlink', danger: true })) return;
+    if (state.dirty) await store.flush();
+    await dbx.unlink(); await store.clearLocal(); location.hash = '#/'; render(); return;
+  }
+  if (s && b.dataset.part) {
+    const p = s.missing.find(x => x.id === b.dataset.part);
+    if (p) { p.have = Math.max(0, Math.min(+p.need || 0, (+p.have || 0) + +b.dataset.d)); store.changed(id); }
+    return;
+  }
+  if (s && b.dataset.partDel) { s.missing = s.missing.filter(x => x.id !== b.dataset.partDel); store.changed(id); return; }
+  if (s && b.dataset.restDel) { s.restorations = s.restorations.filter(x => x.id !== b.dataset.restDel); store.changed(id); return; }
+  if (s && b.id === 'photo-del') { const old = s.photo; delete s.photo; store.changed(id); if (old) store.deletePhoto(old); return; }
+  if (s && b.id === 'set-del') {
+    if (!await ask({ title: 'Delete this set?', body: `<p><b>${esc(setTitle(s))}</b> and its missing parts and restoration log will be deleted.</p>`, ok: 'Delete', danger: true })) return;
+    const p = s.photo; delete sets()[id]; state.data.deleted[id] = Date.now(); store.changed();
+    if (p) store.deletePhoto(p);
+    location.hash = '#/sets'; toast('Set deleted'); return;
+  }
+  if (b.dataset.liMove) {
+    const l = list(b.dataset.liMove), i = l.findIndex(x => x.id === b.dataset.id), j = i + +b.dataset.d;
+    if (i >= 0 && j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; store.listsChanged(); }
+    return;
+  }
+  if (b.dataset.liDel) {
+    const key = b.dataset.liDel, l = list(key), it = l.find(x => x.id === b.dataset.id); if (!it) return;
+    const used = usage(key, it.id);
+    let repl = '';
+    if (used) {
+      const others = l.filter(x => x.id !== it.id);
+      const d = await ask({
+        title: `Delete “${it.label}”?`, ok: 'Delete', danger: true,
+        body: `<p>It is used ${used} ${used === 1 ? 'time' : 'times'}. Replace it with:</p>
+          <label>Replacement<select id="repl"><option value="">— (leave empty)</option>${others.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>`,
+      });
+      if (!d) return;
+      repl = $('#repl', d).value;
+      for (const [sid, st] of Object.entries(sets())) {
+        let touched = false;
+        if (key === 'restoreTypes') (st.restorations || []).forEach(r => { if (r.type === it.id) { r.type = repl || 'other'; touched = true; } });
+        else (store.LIST_FIELDS[key] || []).forEach(f => { if (st[f] === it.id) { st[f] = repl; touched = true; } });
+        if (touched) st.updated = Date.now();
+      }
+    } else if (!await ask({ title: `Delete “${it.label}”?`, body: '<p>No set uses it.</p>', ok: 'Delete', danger: true })) return;
+    state.data.lists[key] = l.filter(x => x.id !== it.id);
+    store.listsChanged(); return;
+  }
+});
+
+view.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target, id = currentSetId(), s = id && sets()[id];
+  if (f.id === 'keyform') { dbx.setAppKey($('#appkey').value); render(); return; }
+  if (f.id === 'add-part' && s) {
+    const code = $('#p-code').value.trim(), color = $('#p-color').value.trim(), desc = $('#p-desc').value.trim();
+    const need = Math.max(1, parseInt($('#p-need').value) || 1);
+    if (!code && !desc) { toast('Enter a part number or a description'); return; }
+    (s.missing ||= []).push({ id: uid(), code, color, desc, need, have: 0 });
+    store.changed(id); $('#p-code')?.focus(); return;
+  }
+  if (f.id === 'add-rest' && s) {
+    (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost: num($('#r-cost').value) || null, note: $('#r-note').value.trim(), at: Date.now() });
+    store.changed(id); return;
+  }
+  if (f.id === 'add-loc') {
+    const v = $('#loc-new').value.trim(); if (!v) return;
+    state.data.lists.locations.push({ id: newId(v), label: v }); store.listsChanged(); $('#loc-new')?.focus(); return;
+  }
+  if (f.dataset.liAdd) {
+    const key = f.dataset.liAdd, inp = f.querySelector('input'), v = inp.value.trim(); if (!v) return;
+    const def = store.LIST_DEFS.find(d => d.key === key);
+    state.data.lists[key].push(def?.colors ? { id: newId(v), label: v, color: '#7a7d86' } : { id: newId(v), label: v });
+    store.listsChanged(); $('#a-' + key)?.focus();
+  }
+});
+
+/* ================= start ================= */
+store.subscribe(kind => {
+  if (kind === 'sync') renderSync();
+  else if (kind === 'unlinked') { connectError = state.msg; render(); }
+  else rerender();
+});
+addEventListener('beforeunload', e => { if (state.dirty) { store.flush(); e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('visibilitychange', () => { if (!dbx.isLinked()) return; if (document.visibilityState === 'hidden') store.flush(); else store.refresh(); });
+addEventListener('online', () => dbx.isLinked() && (state.dirty ? store.flush() : store.refresh()));
+
+(async () => {
+  try { if (await dbx.handleRedirect()) toast('Dropbox linked'); } catch (e) { connectError = e.message; }
+  store.restoreLocal();
+  render(); renderSync();
+  if (dbx.isLinked()) store.load();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

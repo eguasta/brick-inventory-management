@@ -1,0 +1,9 @@
+// App configuration.
+// dropboxAppKey: the "App key" from https://www.dropbox.com/developers/apps
+// It is not a secret (the app uses OAuth PKCE, no app secret is ever needed).
+export const CONFIG = {
+  appName: 'Brick Inventory Management',
+  version: '0.1.0',
+  dropboxAppKey: '',
+  repoUrl: 'https://github.com/',
+};
