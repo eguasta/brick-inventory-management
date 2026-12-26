@@ -299,3 +299,16 @@ table.mkt td .meta { font-size: 13px; }
 .themebtn .sw i { position: absolute; right: 4px; top: 4px; width: 8px; height: 8px; border-radius: 2px; }
 #val-sort { width: auto; }
 .tag.good { color: var(--bg); }
+/* My sets: compact list (default) and small grid */
+.setlist .srow { grid-template-columns: 64px minmax(0, 1fr) auto; }
+.setlist .thumb { width: 64px; height: 48px; }
+.setlist .miss { display: block; font-size: 13px; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 10px; }
+.card.set .in { gap: 2px; }
+.card.set .nm { font-size: 15px; line-height: 1.25; }
+.card.set .ph-num { font-size: 20px; }
+.ph.big { max-width: 380px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; min-height: 40px; background: transparent; }
+.seg button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+@media (max-width: 760px) { .setlist .srow .tag { display: inline-block; font-size: 11px; padding: 1px 7px; } }

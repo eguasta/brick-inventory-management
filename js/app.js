@@ -284,6 +284,8 @@ function filterSelect(key, listKey, all) {
     ${list(listKey).map(x => `<option value="${esc(x.id)}"${ui[key] === x.id ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}
     ${key === 'location' ? `<option value="__none"${ui.location === '__none' ? ' selected' : ''}>No location</option>` : ''}</select>`;
 }
+// List or grid in "My sets", remembered on this device.
+let setsView = (() => { try { return localStorage.getItem('bim.setsView') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } })();
 function setsPage() {
   const q = ui.q.trim().toLowerCase();
   const all = ui.status === SOLD ? Object.entries(sets()) : owned();
@@ -295,8 +297,21 @@ function setsPage() {
     (!q || [s.number, s.catalogNum, s.name, labelOf('themes', s.theme), s.subtheme, s.notes].join(' ').toLowerCase().includes(q))
   ).sort((a, b) => byNumber(a[1], b[1]));
   const anyFilter = ui.q || ui.status || ui.location || ui.box || ui.instructions || ui.theme;
+  const missText = s => { const m = missingOf(s); return (s.missing || []).length ? `<span class="miss${m ? '' : ' ok'}">${m ? m + ' missing' : 'All parts found'}</span>` : ''; };
+  const listView = `<div class="rows setlist">${rows.map(([id, s]) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
+      <span><b>${esc(setTitle(s))}</b><span class="meta">${[labelOf('themes', s.theme), s.year, labelOf('locations', s.location)].filter(Boolean).map(esc).join(' · ')}
+        ${s.box === 'yes' ? ' · Box' : ''}${s.instructions === 'yes' ? ' · Instructions' : ''}</span>${missText(s)}</span>
+      ${statusTag(s.status)}</a>`).join('')}</div>`;
+  const gridView = `<div class="grid">${rows.map(([id, s]) => `<a class="card set" href="#/set/${encodeURIComponent(id)}">
+        ${photoBox(s)}
+        <span class="in"><span class="num">${esc(s.number || 'No number')}</span><b class="nm">${esc(s.name || 'Untitled')}</b>
+        <span class="meta">${[labelOf('themes', s.theme), s.year, labelOf('locations', s.location)].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</span>
+        <span class="tags">${statusTag(s.status)}</span>${missText(s)}</span></a>`).join('')}</div>`;
   return `<section>
-    <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}</small></h1><a class="btn pri" href="#/add">+ Add a set</a></div>
+    <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}</small></h1>
+      <span class="row2"><span class="seg" role="group" aria-label="View">
+        <button data-view="list" aria-pressed="${setsView === 'list'}">List</button><button data-view="grid" aria-pressed="${setsView === 'grid'}">Grid</button></span>
+      <a class="btn pri" href="#/add">+ Add a set</a></span></div>
     <div class="filters">
       <input id="flt-q" type="search" data-flt="q" placeholder="Search number, name, theme, notes" value="${esc(ui.q)}" aria-label="Search">
       ${filterSelect('status', 'status', 'Any status')}${filterSelect('location', 'locations', 'Any location')}
@@ -305,12 +320,7 @@ function setsPage() {
     </div>
     ${!all.length ? `<p class="empty">${state.loaded ? 'No sets yet. Press “Add a set” to create the first one.' : 'Loading…'}</p>`
       : !rows.length ? '<p class="empty">No sets match these filters.</p>'
-      : `<div class="grid">${rows.map(([id, s]) => { const m = missingOf(s); return `<a class="card set" href="#/set/${encodeURIComponent(id)}">
-        ${photoBox(s)}
-        <span class="in"><span class="num">${esc(s.number || 'No number')}</span><b class="nm">${esc(s.name || 'Untitled')}</b>
-        <span class="meta">${[labelOf('themes', s.theme), s.year, labelOf('locations', s.location)].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</span>
-        <span class="tags">${statusTag(s.status)}${s.box === 'yes' ? '<span class="tag soft">Box</span>' : ''}${s.instructions === 'yes' ? '<span class="tag soft">Instructions</span>' : ''}</span>
-        ${(s.missing || []).length ? `<span class="miss${m ? '' : ' ok'}">${m ? m + ' parts missing' : 'All parts found'}</span>` : ''}</span></a>`; }).join('')}</div>`}
+      : setsView === 'grid' ? gridView : listView}
   </section>`;
 }
 
@@ -927,6 +937,7 @@ view.addEventListener('click', async e => {
     return;
   }
   if (b.id === 'toggle-done') { showDoneNotes = !showDoneNotes; render(); return; }
+  if (b.dataset.view) { setsView = b.dataset.view; try { localStorage.setItem('bim.setsView', setsView); } catch {} render(); return; }
   if (b.dataset.themePick) { settings().look.theme = b.dataset.themePick; settings().look.accent = ''; store.settingsChanged(); applyLook(settings().look); return; }
   if (b.id === 'accent-reset') { settings().look.accent = ''; store.settingsChanged(); applyLook(settings().look); return; }
   if (b.id === 'prices-reload') { await store.loadPrices(true); toast(pricesData() ? 'Prices loaded' : 'No prices.json on Dropbox yet'); render(); return; }
