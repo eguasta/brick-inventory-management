@@ -43,7 +43,8 @@ header .bar { display: flex; align-items: center; justify-content: space-between
 .logo { width: 30px; height: 22px; border-radius: 4px; background: #d01012; position: relative; }
 .logo::before, .logo::after { content: ""; position: absolute; top: -5px; width: 9px; height: 6px; border-radius: 3px 3px 0 0; background: #d01012; }
 .logo::before { left: 4px; } .logo::after { right: 4px; }
-.sync { font-size: 13px; text-align: right; }
+.sync { font-size: 13px; }
+.sync:empty { display: none; }
 .sync.error { color: var(--yi); font-weight: 700; text-decoration: underline wavy #d01012; }
 .sync.offline, .sync.pending { font-weight: 500; }
 nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
@@ -188,7 +189,7 @@ dialog h2 { margin-top: 0; }
   .f3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .f3 label:first-child { grid-column: 1 / -1; }
   .srow .tag { display: none; }
-  .sync { max-width: 50vw; }
+  .sync { max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 

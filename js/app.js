@@ -65,7 +65,8 @@ addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 /* ================= header: sync status and clock ================= */
 function renderSync() {
   const e = $('#sync');
-  const t = { loading: 'Syncing…', saving: 'Saving…', pending: 'Unsaved changes', saved: 'Saved to Dropbox', offline: 'Offline — changes kept on this device', error: state.msg, idle: '' }[state.sync] ?? '';
+  // Shown next to "Dropbox updated …" only when there is something to say (saved and idle need no words).
+  const t = { loading: 'Syncing…', saving: 'Saving…', pending: 'Unsaved changes', saved: '', offline: 'Offline — changes kept on this device', error: state.msg, idle: '' }[state.sync] ?? '';
   e.textContent = dbx.isLinked() ? t : '';
   e.className = 'sync ' + state.sync;
   e.title = state.msg || '';

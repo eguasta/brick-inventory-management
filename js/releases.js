@@ -11,6 +11,7 @@ export const RELEASES = [
       'Adding a set to the wishlist opens a short form at once; only the price seen is required',
       'Priority for wishlist sets (Must have, Nice to have, Someday); the list shows most wanted first, the best offer and a “Deal” tag when an offer is within your max',
       'Wishlist notes on 5 lines',
+      'Header: one Dropbox line; the sync state (saving, unsaved, offline, errors) appears next to it only when there is something to say',
       'Data file version 6: wishlist items keep a list of offers; the old single offer and seller become the first offer automatically',
     ],
   },
