@@ -312,3 +312,19 @@ table.mkt td .meta { font-size: 13px; }
 .seg button { border: 0; border-radius: 0; min-height: 40px; background: transparent; }
 .seg button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 @media (max-width: 760px) { .setlist .srow .tag { display: inline-block; font-size: 11px; padding: 1px 7px; } }
+/* header gear (Settings) */
+.hright { display: flex; align-items: center; gap: 10px; }
+.gear { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--yi); }
+.gear svg { width: 26px; height: 26px; }
+.gear:hover, .gear[aria-current=page] { background: rgba(0, 0, 0, .12); }
+/* settings in two columns on wide screens */
+@media (min-width: 1000px) {
+  .setcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .setcol > h2:first-child { margin-top: 0; }
+}
+.setcol .f4 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); }
+/* copies of the same set */
+.copies { font-size: 14px; margin: -4px 0 10px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.copies .linkbtn { min-height: 32px; padding: 0; }
+.head .seg button { min-height: 40px; padding: 0 12px; }
+@media (min-width: 1000px) { .settings { max-width: none; } }

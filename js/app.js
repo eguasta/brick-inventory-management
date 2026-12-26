@@ -85,12 +85,13 @@ function render() {
   pendingRender = false;
   const active = document.activeElement?.id;
   const r = route();
-  const navName = { set: 'sets', wishadd: 'wishlist' }[r.name] || r.name;
+  const navName = { set: 'sets', wishadd: 'wishlist', wish: 'wishlist' }[r.name] || r.name;
   document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === navName ? 'page' : 'false'));
-  if (!dbx.isLinked()) { $('#nav').hidden = true; view.innerHTML = connectPage(); return; }
-  $('#nav').hidden = false;
+  $('#gear').setAttribute('aria-current', r.name === 'settings' ? 'page' : 'false');
+  if (!dbx.isLinked()) { $('#nav').hidden = true; $('#gear').hidden = true; view.innerHTML = connectPage(); return; }
+  $('#nav').hidden = false; $('#gear').hidden = false;
   const pages = { home, about: aboutPage, add: addPage, wishadd: wishAddPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage,
-    locations: locationsPage, sold: soldPage, value: valuePage, wishlist: wishlistPage, settings: settingsPage };
+    locations: locationsPage, sold: soldPage, value: valuePage, wishlist: wishlistPage, wish: wishPage, settings: settingsPage };
   view.innerHTML = (pages[r.name] || home)(r.arg);
   hydratePhotos();
   if (r.name === 'add' || r.name === 'wishadd') { renderCatalogResults(); prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
@@ -244,14 +245,15 @@ function renderCatalogResults() {
   const q = catQuery.trim();
   if (!q) { box.innerHTML = `<p class="note">${cat.catalog().sets.length.toLocaleString()} sets in the catalog. Start typing to search.</p>`; return; }
   const res = cat.search(q);
-  const owned = new Set(Object.values(sets()).map(s => s.catalogNum).filter(Boolean));
+  const owned = new Map();
+  for (const s of Object.values(sets())) if (s.catalogNum && !isSold(s)) owned.set(s.catalogNum, (owned.get(s.catalogNum) || 0) + 1);
   const wanted = new Set(Object.values(state.data.wishlist || {}).map(w => w.catalogNum));
   box.innerHTML = res.length ? res.map(r => {
     const [main] = cat.themePath(r[3]), img = cat.imageUrl(r);
     return `<button class="catrow" data-cat="${esc(r[0])}">
       <span class="thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ph-num">${esc(r[0])}</span>`}</span>
       <span><b>${esc(r[0])} · ${esc(r[1])}</b><span class="meta">${[r[2], main, r[4] ? r[4] + ' pieces' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
-      ${owned.has(r[0]) ? '<span class="tag soft">In collection</span>' : wanted.has(r[0]) ? '<span class="tag soft">On wishlist</span>' : ''}</button>`;
+      ${owned.has(r[0]) ? `<span class="tag soft">In collection${owned.get(r[0]) > 1 ? ' ×' + owned.get(r[0]) : ''}</span>` : wanted.has(r[0]) ? '<span class="tag soft">On wishlist</span>' : ''}</button>`;
   }).join('') : '<p class="note">No sets found.</p>';
 }
 function themeIdFor(label) {
@@ -284,8 +286,39 @@ function filterSelect(key, listKey, all) {
     ${list(listKey).map(x => `<option value="${esc(x.id)}"${ui[key] === x.id ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}
     ${key === 'location' ? `<option value="__none"${ui.location === '__none' ? ' selected' : ''}>No location</option>` : ''}</select>`;
 }
-// List or grid in "My sets", remembered on this device.
+// List or grid, chosen in any section and remembered on this device.
 let setsView = (() => { try { return localStorage.getItem('bim.setsView') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } })();
+const viewToggle = () => `<span class="seg" role="group" aria-label="View">
+  <button data-view="list" aria-pressed="${setsView === 'list'}" title="List">☰ List</button><button data-view="grid" aria-pressed="${setsView === 'grid'}" title="Grid">▦ Grid</button></span>`;
+
+// Copies of the same set: each copy is its own record (own condition, costs, parts); they are numbered by creation.
+const copyKey = s => (s.catalogNum || String(s.number || '').trim()).toLowerCase();
+function copiesOf(s) {
+  const k = copyKey(s); if (!k) return [];
+  return Object.entries(sets()).filter(([, x]) => !isSold(x) && copyKey(x) === k).sort((a, b) => (a[1].created || 0) - (b[1].created || 0));
+}
+function copyLabel(id, s) {
+  if (isSold(s)) return '';
+  const c = copiesOf(s); if (c.length < 2) return '';
+  return `Copy ${c.findIndex(([i]) => i === id) + 1} of ${c.length}`;
+}
+
+// A collection of sets shown as list rows or grid cards.
+// o.href(id, s), o.meta(s, id): plain-text parts joined by " · ", o.sub(id, s): extra html line, o.right(id, s): html on the right / bottom.
+function collection(items, o = {}) {
+  const href = o.href || (id => '#/set/' + encodeURIComponent(id));
+  const meta = (id, s) => [...(o.meta ? o.meta(s, id) : [labelOf('themes', s.theme), s.year, labelOf('locations', s.location)]), o.copies === false ? '' : copyLabel(id, s)].filter(Boolean).map(esc).join(' · ');
+  const right = o.right || ((id, s) => statusTag(s.status));
+  const sub = o.sub || (() => '');
+  if (setsView === 'grid') return `<div class="grid">${items.map(([id, s]) => `<a class="card set" href="${href(id, s)}">
+      ${photoBox(s)}
+      <span class="in"><span class="num">${esc(s.number || 'No number')}</span><b class="nm">${esc(s.name || 'Untitled')}</b>
+      <span class="meta">${meta(id, s) || '&nbsp;'}</span>${sub(id, s)}<span class="tags">${right(id, s)}</span></span></a>`).join('')}</div>`;
+  return `<div class="rows setlist">${items.map(([id, s]) => `<a class="srow" href="${href(id, s)}">${photoBox(s, 'thumb')}
+      <span><b>${esc(setTitle(s))}</b><span class="meta">${meta(id, s)}</span>${sub(id, s)}</span>
+      ${right(id, s)}</a>`).join('')}</div>`;
+}
+
 function setsPage() {
   const q = ui.q.trim().toLowerCase();
   const all = ui.status === SOLD ? Object.entries(sets()) : owned();
@@ -297,21 +330,11 @@ function setsPage() {
     (!q || [s.number, s.catalogNum, s.name, labelOf('themes', s.theme), s.subtheme, s.notes].join(' ').toLowerCase().includes(q))
   ).sort((a, b) => byNumber(a[1], b[1]));
   const anyFilter = ui.q || ui.status || ui.location || ui.box || ui.instructions || ui.theme;
-  const missText = s => { const m = missingOf(s); return (s.missing || []).length ? `<span class="miss${m ? '' : ' ok'}">${m ? m + ' missing' : 'All parts found'}</span>` : ''; };
-  const listView = `<div class="rows setlist">${rows.map(([id, s]) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
-      <span><b>${esc(setTitle(s))}</b><span class="meta">${[labelOf('themes', s.theme), s.year, labelOf('locations', s.location)].filter(Boolean).map(esc).join(' · ')}
-        ${s.box === 'yes' ? ' · Box' : ''}${s.instructions === 'yes' ? ' · Instructions' : ''}</span>${missText(s)}</span>
-      ${statusTag(s.status)}</a>`).join('')}</div>`;
-  const gridView = `<div class="grid">${rows.map(([id, s]) => `<a class="card set" href="#/set/${encodeURIComponent(id)}">
-        ${photoBox(s)}
-        <span class="in"><span class="num">${esc(s.number || 'No number')}</span><b class="nm">${esc(s.name || 'Untitled')}</b>
-        <span class="meta">${[labelOf('themes', s.theme), s.year, labelOf('locations', s.location)].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</span>
-        <span class="tags">${statusTag(s.status)}</span>${missText(s)}</span></a>`).join('')}</div>`;
+  const missText = (id, s) => { const m = missingOf(s); return (s.missing || []).length ? `<span class="miss${m ? '' : ' ok'}">${m ? m + ' missing' : 'All parts found'}</span>` : ''; };
+  const distinct = new Set(all.map(([, s]) => copyKey(s) || Math.random())).size;
   return `<section>
-    <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}</small></h1>
-      <span class="row2"><span class="seg" role="group" aria-label="View">
-        <button data-view="list" aria-pressed="${setsView === 'list'}">List</button><button data-view="grid" aria-pressed="${setsView === 'grid'}">Grid</button></span>
-      <a class="btn pri" href="#/add">+ Add a set</a></span></div>
+    <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}${!anyFilter && distinct < all.length ? ` (${distinct} different)` : ''}</small></h1>
+      <span class="row2">${viewToggle()}<a class="btn pri" href="#/add">+ Add a set</a></span></div>
     <div class="filters">
       <input id="flt-q" type="search" data-flt="q" placeholder="Search number, name, theme, notes" value="${esc(ui.q)}" aria-label="Search">
       ${filterSelect('status', 'status', 'Any status')}${filterSelect('location', 'locations', 'Any location')}
@@ -320,7 +343,7 @@ function setsPage() {
     </div>
     ${!all.length ? `<p class="empty">${state.loaded ? 'No sets yet. Press “Add a set” to create the first one.' : 'Loading…'}</p>`
       : !rows.length ? '<p class="empty">No sets match these filters.</p>'
-      : setsView === 'grid' ? gridView : listView}
+      : collection(rows, { meta: s => [labelOf('themes', s.theme), s.year, labelOf('locations', s.location), s.box === 'yes' && 'Box', s.instructions === 'yes' && 'Instructions'], sub: missText })}
   </section>`;
 }
 
@@ -444,7 +467,7 @@ function setPage(id) {
         <div class="f2">${text('askingPrice', 'Asking price (€)', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(totalCostOf(s)))}" disabled></label></div>` : '';
 
   return `<section class="detail" data-set="${esc(id)}">
-    <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${statusTag(s.status)}</div>
+    <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${copyLabel(id, s) ? `<span class="tag soft">${esc(copyLabel(id, s))}</span>` : ''}${statusTag(s.status)}</div>
     <div class="cols">
       <div class="col">
         ${photoBox(s, 'ph big')}
@@ -455,6 +478,13 @@ function setPage(id) {
           ? `Catalog: <a href="https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/" target="_blank" rel="noopener">${esc(s.catalogNum)} on Rebrickable</a>${s.subtheme ? ` · Subtheme: ${esc(s.subtheme)}` : ''}`
           : 'Not linked to the catalog.'}
           <a href="#/add/${encodeURIComponent(id)}">${s.catalogNum ? 'Change' : 'Find in catalog'}</a></p>
+        ${(() => {
+          const c = sold ? [] : copiesOf(s);
+          const others = c.filter(([i]) => i !== id);
+          return `<div class="copies">${c.length > 1 ? `<b>${esc(copyLabel(id, s))}</b> · Other ${others.length === 1 ? 'copy' : 'copies'}:
+            ${others.map(([i, x]) => `<a href="#/set/${encodeURIComponent(i)}">${esc(copyLabel(i, x))}${x.status ? ' (' + esc(labelOf('status', x.status)) + ')' : ''}</a>`).join(', ')}` : ''}
+            ${copyKey(s) ? '<button id="add-copy" class="linkbtn">+ Add another copy of this set</button>' : ''}</div>`;
+        })()}
         <div class="f2">${text('number', 'Set number', s, 'inputmode="numeric" placeholder="e.g. 6080"')}${text('year', 'Year', s, 'inputmode="numeric"')}</div>
         ${text('name', 'Name', s)}
         <div class="f2">${text('pieces', 'Pieces', s, 'inputmode="numeric"')}${pick('theme', 'themes', 'Theme', s)}</div>
@@ -497,21 +527,21 @@ function soldPage() {
   const revenue = rows.reduce((a, [, s]) => a + num(s.salePrice), 0);
   const profit = rows.reduce((a, [, s]) => a + profitOf(s), 0);
   return `<section>
-    <div class="head"><h1>Sold</h1>
-      ${years.length ? `<select id="sold-year" aria-label="Year"><option value="">All years</option>${years.map(y => `<option${y === soldYear ? ' selected' : ''}>${y}</option>`).join('')}</select>` : ''}</div>
+    <div class="head"><h1>Sold</h1><span class="row2">
+      ${years.length ? `<select id="sold-year" aria-label="Year"><option value="">All years</option>${years.map(y => `<option${y === soldYear ? ' selected' : ''}>${y}</option>`).join('')}</select>` : ''}${viewToggle()}</span></div>
     <div class="stats three">
       <div class="stat"><b>${rows.length}</b><span>sets sold</span></div>
       <div class="stat"><b>${money(revenue)}</b><span>revenue</span></div>
       <div class="stat ${profit >= 0 ? 'good' : 'hot'}"><b>${signed(profit)}</b><span>profit</span></div>
     </div>
-    ${rows.length ? `<div class="rows">${rows.map(([id, s]) => { const p = profitOf(s); return `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
-      <span><b>${esc(setTitle(s))}</b><span class="meta">${s.saleDate ? 'Sold ' + fmtDate(s.saleDate) : 'Sale date not set'}${s.soldTo ? ' · ' + esc(s.soldTo) : ''}</span></span>
-      <span class="money"><b>${money(num(s.salePrice))}</b><span class="${p >= 0 ? 'pos' : 'neg'}">${signed(p)}</span></span></a>`; }).join('')}</div>`
+    ${rows.length ? collection(rows, {
+        meta: s => [s.saleDate ? 'Sold ' + fmtDate(s.saleDate) : 'Sale date not set', s.soldTo],
+        right: (id, s) => { const p = profitOf(s); return `<span class="money"><b>${money(num(s.salePrice))}</b><span class="${p >= 0 ? 'pos' : 'neg'}">${signed(p)}</span></span>`; } })
       : '<p class="note">No sets sold yet. Set a set’s status to Sold to record the sale.</p>'}
     <h2>For sale <small>${forSale.length || ''}</small></h2>
-    ${forSale.length ? `<div class="rows">${forSale.map(([id, s]) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
-      <span><b>${esc(setTitle(s))}</b><span class="meta">Cost so far ${esc(money(totalCostOf(s)))}</span></span>
-      <span class="money"><b>${s.askingPrice ? esc(money(num(s.askingPrice))) : '—'}</b><span class="meta">asking</span></span></a>`).join('')}</div>`
+    ${forSale.length ? collection(forSale, {
+        meta: s => ['Cost so far ' + money(totalCostOf(s))],
+        right: (id, s) => `<span class="money"><b>${s.askingPrice ? esc(money(num(s.askingPrice))) : '—'}</b><span class="meta">asking</span></span>` })
       : '<p class="note">Nothing for sale. Use the “For sale” status for sets you are selling.</p>'}
   </section>`;
 }
@@ -530,9 +560,9 @@ function valuePage() {
   const sorters = { value: (a, b) => b.v - a.v, gain: (a, b) => b.g - a.g, loss: (a, b) => a.g - b.g, cost: (a, b) => b.c - a.c, number: (a, b) => byNumber(a.s, b.s) };
   rows.sort((a, b) => (!!b.e - !!a.e) || sorters[valueSort](a, b));
   return `<section>
-    <div class="head"><h1>Value</h1>
+    <div class="head"><h1>Value</h1><span class="row2">
       <select id="val-sort" aria-label="Sort">${[['value', 'Highest value'], ['gain', 'Biggest gain'], ['loss', 'Biggest loss'], ['cost', 'Highest cost'], ['number', 'Set number']]
-        .map(([k, l]) => `<option value="${k}"${k === valueSort ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        .map(([k, l]) => `<option value="${k}"${k === valueSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${viewToggle()}</span></div>
     <div class="stats">
       <div class="stat"><b>${money(cost)}</b><span>total cost</span></div>
       <div class="stat"><b>${money(worth)}</b><span>estimated value</span></div>
@@ -540,9 +570,9 @@ function valuePage() {
       <div class="stat"><b>${valued.length}/${rows.length}</b><span>sets valued</span></div>
     </div>
     <p class="note">${priceStatusNote()}</p>
-    ${rows.length ? `<div class="rows">${rows.map(({ id, s, e, c, g }) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
-      <span><b>${esc(setTitle(s))}</b><span class="meta">Cost ${money(c)} · ${e ? esc(e.manual ? 'your valuation' : e.retail ? 'retail price' : 'market estimate') : 'no estimate'}</span></span>
-      <span class="money"><b>${e ? money(e.value) : '—'}</b>${e ? `<span class="${g >= 0 ? 'pos' : 'neg'}">${signed(g)}</span>` : ''}</span></a>`).join('')}</div>`
+    ${rows.length ? (() => { const by = new Map(rows.map(r => [r.id, r])); return collection(rows.map(r => [r.id, r.s]), {
+        meta: (s, id) => { const r = by.get(id); return ['Cost ' + money(r.c), r.e ? (r.e.manual ? 'your valuation' : r.e.retail ? 'retail price' : 'market estimate') : 'no estimate']; },
+        right: id => { const { e, g } = by.get(id); return `<span class="money"><b>${e ? money(e.value) : '—'}</b>${e ? `<span class="${g >= 0 ? 'pos' : 'neg'}">${signed(g)}</span>` : ''}</span>`; } }); })()
       : '<p class="empty">No sets in the collection yet.</p>'}
   </section>`;
 }
@@ -551,9 +581,26 @@ function valuePage() {
 function wishlistPage() {
   const items = Object.entries(state.data.wishlist || {}).sort((a, b) => (b[1].created || 0) - (a[1].created || 0));
   return `<section>
-    <div class="head"><h1>Wishlist <small>${items.length || ''}</small></h1><a class="btn pri" href="#/wishadd">+ Add a set</a></div>
-    <p class="note">Sets you want to buy. Enter the price you are offered to compare it with the market. ${priceStatusNote()}</p>
-    ${items.length ? items.map(([id, w]) => wishCard(id, w)).join('') : '<p class="empty">The wishlist is empty.</p>'}
+    <div class="head"><h1>Wishlist <small>${items.length || ''}</small></h1><span class="row2">${viewToggle()}<a class="btn pri" href="#/wishadd">+ Add a set</a></span></div>
+    <p class="note">Sets you want to buy. Open one to enter the price you are offered and compare it with the market. ${priceStatusNote()}</p>
+    ${items.length ? collection(items, {
+        href: id => '#/wish/' + encodeURIComponent(id), copies: false,
+        meta: w => [w.year, w.theme, w.cond === 'N' ? 'New' : 'Used', num(w.offer) ? 'offered ' + money(num(w.offer)) : '', ownedCount(w) ? `you own ${ownedCount(w)}` : ''],
+        right: (id, w) => wishVerdict(w) })
+      : '<p class="empty">The wishlist is empty.</p>'}
+  </section>`;
+}
+const ownedCount = w => Object.values(sets()).filter(s => !isSold(s) && copyKey(s) === copyKey(w)).length;
+function wishVerdict(w) {
+  const cmp = val.versusMarket(w.offer, val.priceEntry(pricesData(), w), w.cond === 'N' ? 'N' : 'U');
+  return cmp ? `<span class="tag ${cmp.pct <= 0 ? 'good' : 'bad'}">${cmp.pct <= 0 ? '−' : '+'}${Math.abs(Math.round(cmp.pct))}% vs market</span>` : '';
+}
+function wishPage(id) {
+  const w = state.data.wishlist?.[id];
+  if (!w) return `<p class="empty">${state.loaded ? 'This wishlist item does not exist.' : 'Loading…'}</p><p><a href="#/wishlist">Back to the wishlist</a></p>`;
+  return `<section>
+    <div class="head sticky"><a href="#/wishlist" class="back">← <span>Wishlist</span></a><h1>${esc(setTitle(w))}</h1>${wishVerdict(w)}</div>
+    ${wishCard(id, w)}
   </section>`;
 }
 function wishCard(id, w) {
@@ -576,6 +623,7 @@ function wishCard(id, w) {
       ${f('offer', 'Price offered (€)', 'inputmode="decimal"')}${f('maxPrice', 'Max I would pay (€)', 'inputmode="decimal"')}${f('seller', 'Seller / where', 'placeholder="e.g. fair, Vinted"')}
     </div>
     ${over ? '<p class="err">The offer is above your maximum.</p>' : ''}
+    ${ownedCount(w) ? `<p class="note">You already own ${ownedCount(w)} ${ownedCount(w) === 1 ? 'copy' : 'copies'} of this set.</p>` : ''}
     ${f('note', 'Note')}
     <div class="row2"><button class="pri" data-wish-buy="${esc(id)}">Bought it</button><button class="x" data-wish-del="${esc(id)}">Remove</button></div>
   </div>`;
@@ -613,9 +661,9 @@ function restorationsPage() {
   const cost = log.reduce((a, r) => a + num(r.cost), 0);
   const restLabel = labelOf('status', 'restoring') || 'In restoration';
   return `<section>
-    <div class="head"><h1>Restorations</h1></div>
+    <div class="head"><h1>Restorations</h1>${viewToggle()}</div>
     <h2>${esc(restLabel)} <small>${ongoing.length}</small></h2>
-    ${ongoing.length ? `<div class="rows">${ongoing.map(([id, s]) => setRow(id, s)).join('')}</div>`
+    ${ongoing.length ? collection(ongoing)
       : `<p class="note">No set has the status “${esc(restLabel)}”.</p>`}
     <h2>All work <small>${log.length ? log.length + ' entries' + (cost ? ', ' + money(cost) : '') : ''}</small></h2>
     ${log.length ? log.slice(0, 100).map(r => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}
@@ -631,11 +679,11 @@ function locationsPage() {
     .map(([lid, name]) => [lid, name, all.filter(([, s]) => (s.location || '') === lid || (!lid && s.location && !list('locations').some(l => l.id === s.location))).sort((a, b) => byNumber(a[1], b[1]))])
     .filter(([lid, , rows]) => lid || rows.length);
   return `<section>
-    <div class="head"><h1>Storage</h1></div>
+    <div class="head"><h1>Storage</h1>${viewToggle()}</div>
     <form class="addbox inline" id="add-loc"><label>New storage location<input id="loc-new" placeholder="e.g. Shelf A, drawer 3"></label><button class="pri">Add</button></form>
     ${!list('locations').length ? '<p class="note">Add the places where you keep your sets, then choose one in each set.</p>' : ''}
     ${groups.map(([lid, name, rows]) => `<div class="loc"><h2>${esc(name)} <small>${rows.length} ${rows.length === 1 ? 'set' : 'sets'}</small></h2>
-      ${rows.length ? `<div class="rows">${rows.map(([id, s]) => setRow(id, s)).join('')}</div>` : '<p class="note">Empty.</p>'}</div>`).join('')}
+      ${rows.length ? collection(rows, { meta: s => [labelOf('themes', s.theme), s.year] }) : '<p class="note">Empty.</p>'}</div>`).join('')}
     <p class="note">Rename, reorder or delete locations in <a href="#/settings">Settings</a>.</p>
   </section>`;
 }
@@ -672,6 +720,7 @@ function settingsPage() {
   const nPriced = p?.sets ? Object.keys(p.sets).length : 0;
   return `<section class="settings">
     <div class="head"><h1>Settings</h1></div>
+    <div class="setcols"><div class="setcol">
     <h2>Dropbox</h2>
     <div class="card f1">
       <p id="acct">Linked to Dropbox.</p>
@@ -706,6 +755,9 @@ function settingsPage() {
         <button id="prices-reload">Reload prices</button></div>
     </div>
 
+    <h2>About</h2>
+    <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)} · <a href="#/about">Release notes and licence</a></p>
+    </div><div class="setcol">
     <h2>Valuation rules</h2>
     <div class="card">
       <p class="note">The estimate starts from the used market price (new for sealed sets) and is lowered by these percentages.</p>
@@ -731,8 +783,7 @@ function settingsPage() {
         <button class="x" data-li-del="${d.key}" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.label)}">✕</button></div>`).join('') || '<p class="note">No items yet.</p>'}
       <form class="li add" data-li-add="${d.key}"><input id="a-${d.key}" placeholder="New item" aria-label="New item for ${esc(d.label)}"><button class="pri">Add</button></form>
     </details>`).join('')}`).join('')}
-    <h2>About</h2>
-    <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)} · <a href="#/about">Release notes and licence</a></p>
+    </div></div>
   </section>`;
 }
 
@@ -948,11 +999,21 @@ view.addEventListener('click', async e => {
     try { await dbx.link('updater'); } catch (err) { toast(err.message); }
     return;
   }
+  if (s && b.id === 'add-copy') {
+    const base = await askNewSet(`Add another copy of ${setTitle(s)}`); if (!base) return;
+    const nid = uid();
+    const keep = ['number', 'catalogNum', 'name', 'year', 'theme', 'subtheme', 'pieces', 'img'];
+    sets()[nid] = { ...Object.fromEntries(keep.filter(k => s[k] !== undefined).map(k => [k, s[k]])), ...base };
+    store.changed(nid);
+    location.hash = '#/set/' + encodeURIComponent(nid); toast('New copy added'); return;
+  }
   if (s && b.dataset.costDel) { s.costs = (s.costs || []).filter(x => x.id !== b.dataset.costDel); store.changed(id); return; }
   if (b.dataset.wishDel) {
     const w = state.data.wishlist[b.dataset.wishDel]; if (!w) return;
     if (!await ask({ title: 'Remove from the wishlist?', body: `<p><b>${esc(setTitle(w))}</b></p>`, ok: 'Remove', danger: true })) return;
-    delete state.data.wishlist[b.dataset.wishDel]; state.data.deleted[b.dataset.wishDel] = Date.now(); store.changed(); return;
+    delete state.data.wishlist[b.dataset.wishDel]; state.data.deleted[b.dataset.wishDel] = Date.now(); store.changed();
+    if (route().name === 'wish') location.hash = '#/wishlist';
+    return;
   }
   if (b.dataset.wishBuy) {
     const wid = b.dataset.wishBuy, w = state.data.wishlist[wid]; if (!w) return;
