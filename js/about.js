@@ -14,6 +14,8 @@ export const RELEASES = [
       'Value page: “Enter values” mode to type valuations for all sets in one list, with BrickLink price guide links',
       'New Analytics page (beta): collection, money and wishlist figures, spending per year, sets by status, theme, decade and storage location, most valuable sets and biggest gains',
       'Add several sets at once from a list of set numbers (Add a set, then “Add several sets at once”)',
+      'Date acquired asked when a set is added (today proposed, can be left empty), also for several sets at once; âIn collection sinceâ in the set summary',
+      'History of movements for every set (Details tab): entry into the collection, status changes, moves between storage locations and the sale, with dates you can correct',
       'Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)',
     ],
   },

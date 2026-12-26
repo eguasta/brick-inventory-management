@@ -568,6 +568,7 @@ function setPage(id) {
             ${others.map(([i, x]) => `<a href="#/set/${encodeURIComponent(i)}">${esc(copyLabel(i, x))}${x.status ? ' (' + esc(labelOf('status', x.status)) + ')' : ''}</a>`).join(', ')}` : ''}
             ${copyKey(s) ? '<button id="add-copy" class="linkbtn">+ Add another copy of this set</button>' : ''}</div>`;
         })()}
+        ${historyBlock(s)}
         <div class="danger"><button class="x" id="set-del">Delete this set</button></div>
       </div>
     </div>`;
@@ -582,7 +583,7 @@ function setPage(id) {
   const est = sold ? null : estimateOf(s);
   const facts = sold
     ? [`Sold ${s.saleDate ? fmtDate(s.saleDate) : ''} for ${money(num(s.salePrice))}`, `<span class="${profit >= 0 ? 'pos' : 'neg'}">${signed(profit)}</span>`]
-    : [`Cost ${money(totalCostOf(s))}`, est ? `Value ${money(est.value)}` : 'No valuation',
+    : [s.acquiredDate ? `In collection since ${fmtDate(s.acquiredDate)}` : '', `Cost ${money(totalCostOf(s))}`, est ? `Value ${money(est.value)}` : 'No valuation',
        m ? `<span class="neg">${m} ${m === 1 ? 'part' : 'parts'} missing</span>` : '',
        s.status === RESTORING && rest.length ? `${rest.length} restoration ${rest.length === 1 ? 'entry' : 'entries'}` : '',
        forSale && num(s.askingPrice) ? `Asking ${money(num(s.askingPrice))}` : ''];
@@ -1094,6 +1095,8 @@ async function changeStatus(id, s, sel) {
     s.salePrice = $('#sd-price', d).value.trim(); s.saleDate = $('#sd-date', d).value; s.soldTo = $('#sd-to', d).value.trim();
   }
   s.status = v;
+  if (v === SOLD) logMove(s, 'out', '', '', num(s.salePrice) ? 'for ' + money(num(s.salePrice)) + (s.soldTo ? ' to ' + s.soldTo : '') : s.soldTo, s.saleDate || today());
+  else if (prev !== v) logMove(s, 'status', prev, v);
   store.changed(id);
   if (v === SOLD) toast('Moved to Sold');
 }
@@ -1102,7 +1105,28 @@ async function suggestStatus(id, s, to, title, text) {
   if (!list('status').some(x => x.id === to) || s.status === to) return false;
   const label = labelOf('status', to);
   if (!await ask({ title, ok: 'Set to ' + label, body: `<p>${text}</p>` })) return false;
-  s.status = to; store.changed(id); toast('Status: ' + label); return true;
+  logMove(s, 'status', s.status, to); s.status = to; store.changed(id); toast('Status: ' + label); return true;
+}
+/* ---- history of movements: in, status changes, moves, out ---- */
+// Each entry: { id, date: 'YYYY-MM-DD', at: timestamp, type: 'in' | 'status' | 'move' | 'out', from, to, note }.
+function logMove(s, type, from = '', to = '', note = '', date = today()) {
+  (s.history ||= []).push({ id: uid(), date: date || today(), at: Date.now(), type, from: from || '', to: to || '', note: note || '' });
+}
+function historyText(h) {
+  if (h.type === 'in') return 'Added to the collection' + (h.note ? ` (${esc(h.note)})` : '');
+  if (h.type === 'out') return 'Sold' + (h.note ? ` · ${esc(h.note)}` : '');
+  if (h.type === 'move') return `Moved: ${esc(labelOf('locations', h.from) || 'no location')} → ${esc(labelOf('locations', h.to) || 'no location')}`;
+  return `Status: ${esc(labelOf('status', h.from) || '—')} → ${esc(labelOf('status', h.to) || '—')}`;
+}
+function historyBlock(s) {
+  const h = [...(s.history || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.at || 0) - (a.at || 0));
+  return `<h2>History</h2>
+    ${h.length ? `<div class="timeline">${h.map(x => `<div class="tl">
+      <input type="date" data-hist="${esc(x.id)}" value="${esc(x.date)}" aria-label="Date">
+      <span>${historyText(x)}</span>
+      <button class="x small" data-hist-del="${esc(x.id)}" aria-label="Delete entry">✕</button></div>`).join('')}</div>`
+      : '<p class="note">No movements recorded yet.</p>'}
+    <p class="note">Recorded automatically: when the set enters the collection, changes of status and storage location, and the sale. Correct a date or delete an entry made by mistake.</p>`;
 }
 /* ================= actions ================= */
 // Fields that must be chosen when a set is created.
@@ -1114,7 +1138,8 @@ async function askNewSet(title, pre = {}) {
       <label>Collection status<select id="ns-status" required><option value="">Choose…</option>${opts('status', [SOLD])}</select></label>
       <label>Storage location<select id="ns-loc" required><option value="">Choose…</option>${opts('locations')}<option value="__new">+ New location…</option></select></label>
       <label id="ns-newloc-l" hidden>Name of the new location<input id="ns-newloc" placeholder="e.g. Shelf A"></label>
-      <label>How acquired<select id="ns-acq" required><option value="">Choose…</option>${opts('acquisition')}</select></label>`,
+      <label>How acquired<select id="ns-acq" required><option value="">Choose…</option>${opts('acquisition')}</select></label>
+      <label>Date acquired <span class="meta">(leave empty if you do not remember)</span><input id="ns-date" type="date" value="${esc(pre.acquiredDate ?? today())}"></label>`,
     onOpen: d => {
       const sel = $('#ns-loc', d), lab = $('#ns-newloc-l', d), inp = $('#ns-newloc', d);
       const sync = () => { const on = sel.value === '__new'; lab.hidden = !on; inp.required = on; if (on) inp.focus(); };
@@ -1129,7 +1154,8 @@ async function askNewSet(title, pre = {}) {
     loc = newId(label);
     state.data.lists.locations.push({ id: loc, label }); state.data.listsUpdated = Date.now();
   }
-  const s = { status: $('#ns-status', d).value, location: loc, acquisition: $('#ns-acq', d).value, missing: [], restorations: [], created: Date.now() };
+  const s = { status: $('#ns-status', d).value, location: loc, acquisition: $('#ns-acq', d).value, acquiredDate: $('#ns-date', d).value, missing: [], restorations: [], created: Date.now() };
+  logMove(s, 'in', '', '', labelOf('acquisition', s.acquisition), s.acquiredDate || today());
   if (s.status === SEALED) Object.assign(s, { box: 'yes', instructions: 'yes', stickers: 'unapplied' });
   return s;
 }
@@ -1146,6 +1172,7 @@ function importPage(arg) {
       <label>Set numbers<textarea id="imp-list" rows="10" placeholder="76972&#10;60400&#10;21336">${esc(pre)}</textarea></label>
     </div><div class="col">
       <label>Collection status<select id="imp-status">${list('status').filter(x => x.id !== SOLD).map(x => `<option value="${esc(x.id)}"${x.id === TO_CHECK ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+      <label>Date acquired <span class="meta">(optional, the same for all)</span><input id="imp-date" type="date"></label>
       <label class="chk"><input type="checkbox" id="imp-skip" checked> Skip numbers already in the collection</label>
       <p class="note" id="imp-count"></p>
       <button id="imp-go" class="pri">Add the sets</button>
@@ -1160,7 +1187,11 @@ async function importSets() {
   if (!await ask({ title: `Add ${todo.length} ${todo.length === 1 ? 'set' : 'sets'}?`, ok: 'Add',
     body: `<p>${todo.map(esc).join(', ')}</p><p class="note">Status: ${esc(labelOf('status', status))}${nums.length > todo.length ? ` · ${nums.length - todo.length} skipped (already in the collection)` : ''}</p>` })) return;
   const t = Date.now();
-  todo.forEach((n, i) => { sets()[uid()] = { number: n.replace(/-1$/, ''), name: '', status, missing: [], restorations: [], created: t + i, updated: t }; });
+  const date = $('#imp-date').value;
+  todo.forEach((n, i) => {
+    const s = sets()[uid()] = { number: n.replace(/-1$/, ''), name: '', status, acquiredDate: date, missing: [], restorations: [], created: t + i, updated: t };
+    logMove(s, 'in', '', '', 'imported', date || today());
+  });
   store.changed();
   location.hash = '#/sets'; toast(`${todo.length} ${todo.length === 1 ? 'set' : 'sets'} added`);
   fillFromCatalog();
@@ -1231,7 +1262,9 @@ view.addEventListener('change', async e => {
     return;
   }
   if (s && t.dataset.f === 'status') { await changeStatus(id, s, t); return; }
+  if (s && t.dataset.f === 'location' && t.value !== (s.location || '')) logMove(s, 'move', s.location, t.value);
   if (s && t.dataset.f) { s[t.dataset.f] = t.value.trim(); store.changed(id); return; }
+  if (s && t.dataset.hist) { const h = (s.history || []).find(x => x.id === t.dataset.hist); if (h && t.value) { h.date = t.value; if (h.type === "in") s.acquiredDate = t.value; if (h.type === "out") s.saleDate = t.value; store.changed(id); } return; }
   if (s && t.id === 'f-photo' && t.files[0]) {
     t.disabled = true; toast('Uploading photo…');
     try {
@@ -1336,7 +1369,7 @@ view.addEventListener('click', async e => {
     const wid = b.dataset.wishBuy, w = state.data.wishlist[wid]; if (!w) return;
     const base = await askNewSet(`Add ${setTitle(w)} to the collection`, { acquisition: 'bought', status: w.cond === 'N' ? SEALED : '' }); if (!base) return;
     const nid = uid(), row = cat.catalog()?.byNum.get(w.catalogNum);
-    const s2 = sets()[nid] = { ...base, price: base.acquisition === 'bought' ? w.offer : '', acquiredFrom: w.seller, acquiredDate: today(), notes: w.note,
+    const s2 = sets()[nid] = { ...base, price: base.acquisition === 'bought' ? w.offer : '', acquiredFrom: w.seller, notes: w.note,
       // Kept so the wishlist can show its history and the set where it came from.
       fromWish: { added: w.created ? new Date(w.created).toISOString().slice(0, 10) : '', cond: w.cond || '', maxPrice: w.maxPrice || '', offer: w.offer || '' } };
     if (row) applyCatalog(s2, row, true);
@@ -1374,6 +1407,7 @@ view.addEventListener('click', async e => {
     if (await suggestStatus(id, s, RESTORING, 'Start a restoration', 'The set moves to in restoration and the restoration log opens.')) { setTab.tab = 'work'; render(); }
     return;
   }
+  if (s && b.dataset.histDel) { s.history = (s.history || []).filter(x => x.id !== b.dataset.histDel); store.changed(id); return; }
   if (s && b.dataset.partDel) { s.missing = s.missing.filter(x => x.id !== b.dataset.partDel); store.changed(id); return; }
   if (s && b.dataset.restDel) { s.restorations = s.restorations.filter(x => x.id !== b.dataset.restDel); store.changed(id); return; }
   if (s && b.id === 'photo-del') { const old = s.photo; delete s.photo; store.changed(id); if (old) store.deletePhoto(old); return; }

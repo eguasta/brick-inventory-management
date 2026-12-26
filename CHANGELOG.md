@@ -20,6 +20,10 @@ Released versions are also on the [GitHub releases](https://github.com/eguasta/b
 - Add several sets at once from a list of set numbers; they start as Needs checking
 - Sets that need checking, or have only a number, get name, year, theme, pieces and picture from the catalog
   automatically (only empty fields)
+- Date acquired asked when a set is added (today proposed, can be left empty), also for several sets at once;
+  "In collection since" in the set summary
+- History of movements for every set (Details tab): entry into the collection, status changes, moves between
+  storage locations and the sale, with dates you can correct
 - Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)
 
 ## 0.5.0 — 26 Dec 2026

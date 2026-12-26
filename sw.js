@@ -1,6 +1,6 @@
 // Lets the app open without a connection. Network first, so updates show up straight away;
 // the cached copy is used only when offline. Dropbox requests are never touched.
-const CACHE = 'bim-app-v0.5.0i';
+const CACHE = 'bim-app-v0.5.0j';
 const SHELL = ['./', 'index.html', 'styles.css', 'js/app.js', 'js/store.js', 'js/dropbox.js', 'js/config.js', 'js/catalog.js', 'js/about.js', 'js/value.js', 'js/look.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

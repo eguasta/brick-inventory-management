@@ -396,3 +396,9 @@ span.ext { color: var(--b); text-decoration: underline; cursor: pointer; }
 .bar:hover .bf { filter: brightness(1.15); }
 .bar .bv { font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
 nav small { font-size: 11px; opacity: .75; }
+
+/* ---------- set history ---------- */
+.timeline { display: grid; gap: 4px; }
+.tl { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.tl input[type=date] { min-height: 34px; padding: 2px 6px; font-size: 13px; }
+@media (max-width: 600px) { .tl { grid-template-columns: 130px minmax(0, 1fr) auto; gap: 8px; } }
