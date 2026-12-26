@@ -5,5 +5,5 @@ export const CONFIG = {
   appName: 'Brick Inventory Management',
   version: '0.1.0',
   dropboxAppKey: '',
-  repoUrl: 'https://github.com/',
+  repoUrl: 'https://github.com/eguasta/brick-inventory-management',
 };
