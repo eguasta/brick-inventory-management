@@ -2,9 +2,10 @@
 // Status changes follow the built-in flows (sealed, complete, sold, restoration).
 import * as store from '../store.js';
 import * as val from '../value.js';
-import { esc, uid, num, money, signed, today, fmtDate, fmtNum, parseInput, isBadNum, numInput, numberHint, curSign, currency } from '../util.js';
-import { state, sets, list, labelOf, isSealed, isSold, missingOf, paidOf, restCostOf, totalCostOf, profitOf, estimateOf,
-  setTitle, copyKey, copiesOf, copyLabel, logMove, workMode, pricesData,
+import { esc, uid, num, money, today, fmtDate, fmtNum, parseInput, isBadNum, numInput, numberHint, curSign, currency,
+  moneyOf, signedOf, minus, isEmptySum, isNeg } from '../util.js';
+import { state, sets, list, labelOf, isSealed, isSold, missingOf, paidOf, restCostOf, totalCostOf, profitOf, estimateOf, valueSum,
+  setTitle, copyKey, copiesOf, copyLabel, logMove, workMode, pricesData, setAmount,
   UNPAID, SEALED, SOLD, FOR_SALE, COMPLETE, INCOMPLETE, RESTORING, TO_CHECK } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
 import { statusTag, photoBox, blLink, extA, setLinks, partLinks, rebrickableLink, REGIONS, pricesWhen, pick, text, fixed, dateField } from '../ui/widgets.js';
@@ -36,13 +37,13 @@ function marketTable(s) {
 }
 function costBlock(s) {
   const extra = [...(s.costs || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  return `<h2>Costs <small>${money(totalCostOf(s))} in total</small></h2>
+  return `<h2>Costs <small>${moneyOf(totalCostOf(s))} in total</small></h2>
     <table class="pl">
-      <tr><td>Purchase price${UNPAID.includes(s.acquisition) ? ' (' + esc(labelOf('acquisition', s.acquisition)) + ')' : ''}</td><td>${money(paidOf(s))}</td></tr>
-      <tr><td>Restorations</td><td>${money(restCostOf(s))}</td></tr>
+      <tr><td>Purchase price${UNPAID.includes(s.acquisition) ? ' (' + esc(labelOf('acquisition', s.acquisition)) + ')' : ''}</td><td>${moneyOf(paidOf(s))}</td></tr>
+      <tr><td>Restorations</td><td>${moneyOf(restCostOf(s))}</td></tr>
       ${extra.map(c => `<tr><td>${esc(labelOf('costTypes', c.type) || 'Cost')}${c.date ? ' · ' + fmtDate(c.date) : ''}${c.note ? '<span class="meta">' + esc(c.note) + '</span>' : ''}</td>
-        <td>${money(num(c.amount))} <button class="x small" data-cost-del="${esc(c.id)}" aria-label="Delete cost">✕</button></td></tr>`).join('')}
-      <tr class="sum"><td>Total cost</td><td>${money(totalCostOf(s))}</td></tr>
+        <td>${money(num(c.amount), c.cur)} <button class="x small" data-cost-del="${esc(c.id)}" aria-label="Delete cost">✕</button></td></tr>`).join('')}
+      <tr class="sum"><td>Total cost</td><td>${moneyOf(totalCostOf(s))}</td></tr>
     </table>
     <form class="addbox" id="add-cost">
       <div class="f3"><label>Cost<select id="c-type">${list('costTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
@@ -54,29 +55,31 @@ function costBlock(s) {
 }
 function valueBlock(s) {
   const est = estimateOf(s), cost = totalCostOf(s);
-  const gain = est ? est.value - cost : 0;
+  const gain = minus(valueSum(est), cost);
   return `<h2>Value</h2>
     ${marketTable(s)}
     ${est ? `<table class="pl">
       ${est.manual ? '' : `<tr><td>Market price <span class="meta">${esc(est.how)}</span></td><td>${money(est.base)}</td></tr>
         ${est.adjust.map(([l, p]) => `<tr><td>${esc(l)}</td><td class="neg">−${esc(fmtNum(p))}%</td></tr>`).join('')}`}
-      <tr class="sum"><td>Estimated value${est.manual ? ' <span class="meta">your own valuation</span>' : ''}</td><td>${money(est.value)}</td></tr>
-      ${cost ? `<tr><td>Compared with what it cost</td><td class="${gain >= 0 ? 'pos' : 'neg'}">${signed(gain)}</td></tr>` : ''}
+      <tr class="sum"><td>Estimated value${est.manual ? ' <span class="meta">your own valuation</span>' : ''}</td><td>${money(est.value, est.cur)}</td></tr>
+      ${!isEmptySum(cost) ? `<tr><td>Compared with what it cost</td><td class="${isNeg(gain) ? 'neg' : 'pos'}">${signedOf(gain)}</td></tr>` : ''}
     </table>` : '<p class="note">No estimate yet: there are no market prices for this set. You can enter your own valuation.</p>'}
     <div class="f2">${text('manualValue', `My valuation (${curSign()}, replaces the estimate)`, s, 'inputmode="decimal" placeholder="Leave empty to use the estimate"')}<span></span></div>
     <p class="note">How the estimate works: the used market price (new if sealed), lowered for a missing box or instructions, the parts condition and missing parts. Adjust the percentages in <a href="#/settings">Settings</a>.</p>`;
 }
 // Paid compared with the maximum price set on the wishlist.
 function wishDiff(s) {
-  const max = num(s.fromWish?.maxPrice); if (!max || UNPAID.includes(s.acquisition) || !num(s.price)) return '';
-  const d = paidOf(s) - max;
-  return d <= 0 ? ` · <span class="pos">${money(-d)} under your max</span>` : ` · <span class="neg">${money(d)} over your max</span>`;
+  const max = num(s.fromWish?.maxPrice), cur = s.priceCur || 'EUR';
+  if (!max || UNPAID.includes(s.acquisition) || !num(s.price) || (s.fromWish.maxCur || 'EUR') !== cur) return '';   // not comparable in two currencies
+  const d = num(s.price) - max;
+  return d <= 0 ? ` · <span class="pos">${money(-d, cur)} under your max</span>` : ` · <span class="neg">${money(d, cur)} over your max</span>`;
 }
 
 /* ---- history of movements ---- */
 function historyText(h) {
-  if (h.type === 'in') return 'Added to the collection' + (h.note ? ` (${esc(h.note)})` : '');
-  if (h.type === 'out') return 'Sold' + (h.note ? ` · ${esc(h.note)}` : '');
+  const amount = h.amount !== undefined && h.amount !== null ? ' · ' + money(h.amount, h.cur) : '';
+  if (h.type === 'in') return 'Added to the collection' + (h.note ? ` (${esc(h.note)})` : '') + amount;
+  if (h.type === 'out') return 'Sold' + amount + (h.note ? ` · ${esc(h.note)}` : '');
   if (h.type === 'move') return `Moved: ${esc(labelOf('locations', h.from) || 'no location')} → ${esc(labelOf('locations', h.to) || 'no location')}`;
   return `Status: ${esc(labelOf('status', h.from) || '—')} → ${esc(labelOf('status', h.to) || '—')}`;
 }
@@ -109,7 +112,7 @@ export function setPage(id) {
           <span>${+p.have || 0}/${+p.need || 0}</span>
           ${edit ? `<button id="pp-${esc(p.id)}" data-part="${esc(p.id)}" data-d="1" aria-label="One more found">+</button>
           <button class="x" data-part-del="${esc(p.id)}" aria-label="Delete row">✕</button>` : ''}</span></div>`; };
-  const restRow = (r, edit) => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}${r.note ? '<br>' + esc(r.note) : ''}</span>
+  const restRow = (r, edit) => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost), r.cur) : ''}${r.note ? '<br>' + esc(r.note) : ''}</span>
           ${edit ? `<button class="x" data-rest-del="${esc(r.id)}" aria-label="Delete entry">✕</button>` : ''}</div>`;
 
   const partsEdit = `
@@ -124,7 +127,7 @@ export function setPage(id) {
         </form>
         <p class="note">Use + and − to record how many you have found; the row is crossed out when complete.</p>`;
   const restEdit = `
-        <h2>Restoration log <small>${restCost ? money(restCost) + ' spent' : ''}</small></h2>
+        <h2>Restoration log <small>${!isEmptySum(restCost) ? moneyOf(restCost) + ' spent' : ''}</small></h2>
         ${rest.map(r => restRow(r, true)).join('') || '<p class="note">No work recorded yet.</p>'}
         <form class="addbox" id="add-rest">
           <div class="f3"><label>Work<select id="r-type">${list('restoreTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
@@ -141,7 +144,7 @@ export function setPage(id) {
   const histParts = wm.parts === 'history' && parts.length, histRest = (wm.rest === 'history' || wm.rest === 'start') && rest.length;
   const found = parts.reduce((a, p) => a + Math.min(+p.have || 0, +p.need || 0), 0);
   const history = histParts || histRest ? `
-        <details class="hist"><summary>History: ${[histRest && `${rest.length} restoration ${rest.length === 1 ? 'entry' : 'entries'}${restCost ? ' (' + money(restCost) + ')' : ''}`,
+        <details class="hist"><summary>History: ${[histRest && `${rest.length} restoration ${rest.length === 1 ? 'entry' : 'entries'}${!isEmptySum(restCost) ? ' (' + moneyOf(restCost) + ')' : ''}`,
           histParts && `${found} ${found === 1 ? 'part' : 'parts'} found`].filter(Boolean).join(', ')}</summary>
           ${histRest ? `<h3>Restoration log</h3>${rest.map(r => restRow(r, false)).join('')}` : ''}
           ${histParts ? `<h3>Missing parts</h3>${parts.map(p => partRow(p, false)).join('')}` : ''}
@@ -155,18 +158,18 @@ export function setPage(id) {
         <div class="f2">${text('salePrice', `Sale price (${curSign()})`, s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
         ${text('soldTo', 'Sold to / where', s, 'placeholder="e.g. eBay, a friend"')}
         <table class="pl">
-          <tr><td>Total cost <span class="meta">purchase, restorations and other costs (below)</span></td><td>${money(totalCostOf(s))}</td></tr>
-          <tr><td>Sale price</td><td>${money(num(s.salePrice))}</td></tr>
-          <tr class="sum"><td>Profit</td><td class="${profit >= 0 ? 'pos' : 'neg'}">${signed(profit)}</td></tr>
+          <tr><td>Total cost <span class="meta">purchase, restorations and other costs (below)</span></td><td>${moneyOf(totalCostOf(s))}</td></tr>
+          <tr><td>Sale price</td><td>${money(num(s.salePrice), s.saleCur)}</td></tr>
+          <tr class="sum"><td>Profit</td><td class="${isNeg(profit) ? 'neg' : 'pos'}">${signedOf(profit)}</td></tr>
         </table>`
     : forSale ? `
         <h2>For sale</h2>
-        <div class="f2">${text('askingPrice', `Asking price (${curSign()})`, s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(totalCostOf(s)))}" disabled></label></div>` : '';
+        <div class="f2">${text('askingPrice', `Asking price (${curSign()})`, s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(moneyOf(totalCostOf(s)))}" disabled></label></div>` : '';
   const moneyHtml = `<div class="cols">
       <div class="col">
         ${saleBlock}
         <h2>Acquisition</h2>
-        ${s.fromWish ? `<p class="fromwish">★ From your wishlist${s.fromWish.added ? ' · added ' + fmtDate(s.fromWish.added) : ''}${num(s.fromWish.maxPrice) ? ' · max price ' + money(num(s.fromWish.maxPrice)) : ''}${wishDiff(s)}</p>` : ''}
+        ${s.fromWish ? `<p class="fromwish">★ From your wishlist${s.fromWish.added ? ' · added ' + fmtDate(s.fromWish.added) : ''}${num(s.fromWish.maxPrice) ? ' · max price ' + money(num(s.fromWish.maxPrice), s.fromWish.maxCur) : ''}${wishDiff(s)}</p>` : ''}
         <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', `Price paid (${curSign()})`, s, 'inputmode="decimal"')}</div>
         <div class="f2">${text('acquiredFrom', 'From / where', s, 'placeholder="Shop, fair, or who gave it"')}${dateField('acquiredDate', 'Date acquired', s)}</div>
         ${costBlock(s)}
@@ -226,11 +229,11 @@ export function setPage(id) {
   /* ---- summary ---- */
   const est = sold ? null : estimateOf(s);
   const facts = sold
-    ? [`Sold ${s.saleDate ? fmtDate(s.saleDate) : ''} for ${money(num(s.salePrice))}`, `<span class="${profit >= 0 ? 'pos' : 'neg'}">${signed(profit)}</span>`]
-    : [s.acquiredDate ? `In collection since ${fmtDate(s.acquiredDate)}` : '', `Cost ${money(totalCostOf(s))}`, est ? `Value ${money(est.value)}` : 'No valuation',
+    ? [`Sold ${s.saleDate ? fmtDate(s.saleDate) : ''} for ${money(num(s.salePrice), s.saleCur)}`, `<span class="${isNeg(profit) ? 'neg' : 'pos'}">${signedOf(profit)}</span>`]
+    : [s.acquiredDate ? `In collection since ${fmtDate(s.acquiredDate)}` : '', `Cost ${moneyOf(totalCostOf(s))}`, est ? `Value ${money(est.value, est.cur)}` : 'No valuation',
        m ? `<span class="neg">${m} ${m === 1 ? 'part' : 'parts'} missing</span>` : '',
        s.status === RESTORING && rest.length ? `${rest.length} restoration ${rest.length === 1 ? 'entry' : 'entries'}` : '',
-       forSale && num(s.askingPrice) ? `Asking ${money(num(s.askingPrice))}` : ''];
+       forSale && num(s.askingPrice) ? `Asking ${money(num(s.askingPrice), s.askingCur)}` : ''];
 
   return `<section class="detail" data-set="${esc(id)}">
     <div class="sticktop">
@@ -282,10 +285,11 @@ async function changeStatus(id, s, sel) {
     if (!d) { sel.value = prev; return; }
     const sp = parseInput($('#sd-price', d).value);
     if (isBadNum(sp)) { sel.value = prev; toast('Sale price: ' + numberHint()); return; }
-    s.salePrice = sp; s.saleDate = $('#sd-date', d).value; s.soldTo = $('#sd-to', d).value.trim();
+    s.saleDate = $('#sd-date', d).value; s.soldTo = $('#sd-to', d).value.trim();
+    if (sp !== s.salePrice || !s.saleCur) setAmount(s, 'salePrice', sp);   // a new sale price is recorded in the Settings currency
   }
   s.status = v;
-  if (v === SOLD) logMove(s, 'out', '', '', num(s.salePrice) ? 'for ' + money(num(s.salePrice)) + (s.soldTo ? ' to ' + s.soldTo : '') : s.soldTo, s.saleDate || today());
+  if (v === SOLD) logMove(s, 'out', '', '', s.soldTo, s.saleDate || today());   // with the sale price and its currency
   else if (prev !== v) logMove(s, 'status', prev, v);
   store.changed(id);
   if (v === SOLD) toast('Moved to Sold');
@@ -306,7 +310,9 @@ export const on = {
     if (t.dataset.f) {
       const k = t.dataset.f;
       if (k === 'location' && t.value !== (s.location || '')) logMove(s, 'move', s.location, t.value);
-      s[k] = store.NUMBER_FIELDS.has(k) ? parseInput(t.value) : t.value.trim();   // wrong numbers are stopped before (app.js)
+      if (store.NUMBER_FIELDS.has(k)) setAmount(s, k, parseInput(t.value));   // wrong numbers are stopped before (app.js)
+      else s[k] = t.value.trim();
+      if (k === 'acquisition') store.syncMoves(s);
       if (k === 'box' && !hasBox(s)) s.boxCond = '';
       if (k === 'instructions' && !hasPaperInstr(s)) s.instrCond = '';
       store.changed(id); return true;
@@ -380,7 +386,7 @@ export const on = {
     if (f.id === 'add-rest') {
       const cost = parseInput($('#r-cost').value);
       if (isBadNum(cost)) { toast('Cost: ' + numberHint()); $('#r-cost').focus(); return true; }
-      (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost, note: $('#r-note').value.trim(), at: Date.now() });
+      (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost, ...(cost !== null ? { cur: currency() } : {}), note: $('#r-note').value.trim(), at: Date.now() });
       store.changed(id);
       if (s.status !== RESTORING) run(() => suggestStatus(id, s, RESTORING, 'Restoration in progress?', 'You recorded restoration work. Set the status to in restoration?'));
       return true;
@@ -389,7 +395,7 @@ export const on = {
       const amount = parseInput($('#c-amount').value);
       if (isBadNum(amount)) { toast('Amount: ' + numberHint()); $('#c-amount').focus(); return true; }
       if (!amount) { toast('Enter the amount'); return true; }
-      (s.costs ||= []).push({ id: uid(), type: $('#c-type').value, amount, date: $('#c-date').value || '', note: $('#c-note').value.trim() });
+      (s.costs ||= []).push({ id: uid(), type: $('#c-type').value, amount, cur: currency(), date: $('#c-date').value || '', note: $('#c-note').value.trim() });
       store.changed(id); return true;
     }
     return false;

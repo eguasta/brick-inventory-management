@@ -2,6 +2,8 @@
 // Market prices come from /prices.json on Dropbox (written every week by the price updater,
 // from the BrickLink price guide and Brickset retail prices). The valuation rules can be tuned in Settings.
 
+import { addTo, sumOf, minus } from './util.js';
+
 const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(x) ? 0 : x; };
 export const UNPAID = ['gift', 'inherited', 'found'];   // acquisitions without a purchase price
 
@@ -13,10 +15,15 @@ export function blNumber(s) {
 }
 
 /* ---------- costs ---------- */
-export const paidOf = s => UNPAID.includes(s.acquisition) ? 0 : n(s.price);
-export const restCostOf = s => (s.restorations || []).reduce((a, r) => a + n(r.cost), 0);
-export const extraCostOf = s => (s.costs || []).reduce((a, c) => a + n(c.amount), 0);
-export const totalCostOf = s => paidOf(s) + restCostOf(s) + extraCostOf(s);
+// Each amount carries its own currency; these return sums by currency ({ EUR: 120 }), nothing is converted.
+export const paidOf = s => UNPAID.includes(s.acquisition) ? {} : addTo({}, n(s.price), s.priceCur);
+export const restCostOf = s => (s.restorations || []).reduce((a, r) => addTo(a, n(r.cost), r.cur), {});
+export const extraCostOf = s => (s.costs || []).reduce((a, c) => addTo(a, n(c.amount), c.cur), {});
+export const totalCostOf = s => sumOf(paidOf(s), restCostOf(s), extraCostOf(s));
+export const saleOf = s => addTo({}, n(s.salePrice), s.saleCur);
+export const profitOf = s => minus(saleOf(s), totalCostOf(s));
+// The estimated value as a sum by currency (empty without an estimate).
+export const valueSum = e => e ? addTo({}, e.value, e.cur) : {};
 
 /* ---------- market prices ---------- */
 export const priceEntry = (prices, s) => prices?.sets?.[blNumber(s)] || null;
@@ -36,18 +43,19 @@ const RRP_COUNTRY = { EUR: 'DE', GBP: 'UK', USD: 'US' };
 export const retailOf = (entry, currency = 'EUR') => n(entry?.rrp?.[RRP_COUNTRY[currency]]) || 0;
 
 /* ---------- valuation ---------- */
-// Returns { value, base, how, adjust: [[label, percent]], total, manual } or null when there is no data.
+// Returns { value, cur, base, how, adjust: [[label, percent]], total, manual } or null when there is no data.
+// cur: the currency of the value (your own valuation keeps its own; market and retail prices are in the Settings currency).
 export function estimate(s, prices, settings, missingParts = 0) {
   const currency = settings?.format?.currency || 'EUR';
   const manual = n(s.manualValue);
-  if (manual > 0) return { value: manual, manual: true, how: 'your own valuation', adjust: [] };
+  if (manual > 0) return { value: manual, cur: s.valueCur || 'EUR', manual: true, how: 'your own valuation', adjust: [] };
   const v = settings?.valuation || {};
   const sealed = s.status === 'sealed';
   const entry = priceEntry(prices, s);
   const base = marketBase(entry, sealed ? 'N' : 'U');
   if (!base) {
     const rrp = retailOf(entry, currency);
-    return rrp ? { value: rrp, base: rrp, how: 'original retail price (no market data)', adjust: [], retail: true } : null;
+    return rrp ? { value: rrp, cur: currency, base: rrp, how: 'original retail price (no market data)', adjust: [], retail: true } : null;
   }
   const adjust = [];
   if (!sealed) {
@@ -67,7 +75,7 @@ export function estimate(s, prices, settings, missingParts = 0) {
   }
   const total = adjust.reduce((a, [, p]) => a + n(p), 0);
   const value = Math.max(0, base.price * (1 - Math.min(90, total) / 100));
-  return { value, base: base.price, how: base.how, adjust: adjust.filter(([, p]) => n(p)), total };
+  return { value, cur: currency, base: base.price, how: base.how, adjust: adjust.filter(([, p]) => n(p)), total };
 }
 
 // How an asking price compares with the market (for the wishlist): percent difference, negative = cheaper.

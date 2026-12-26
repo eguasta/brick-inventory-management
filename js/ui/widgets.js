@@ -1,7 +1,7 @@
 // Pieces of screen used by several pages: tags, pictures, set lists and grids, form fields, links, bar charts.
 import * as store from '../store.js';
 import * as val from '../value.js';
-import { esc, whenText, numInput } from '../util.js';
+import { esc, whenText, numInput, currency } from '../util.js';
 import { list, labelOf, pricesData, setTitle, copyLabel, REQUIRED } from '../model.js';
 import { view, ui, render } from './core.js';
 
@@ -86,8 +86,10 @@ export function pick(field, listKey, text, s) {
 }
 // Number fields show the stored number with the chosen decimal separator and are checked while typing (data-n).
 export const text = (field, label, s, extra = '') => store.NUMBER_FIELDS.has(field)
-  ? `<label>${label}<input id="f-${field}" data-f="${field}" data-n="1" value="${esc(numInput(s[field]))}" ${extra}></label>`
+  ? `<label>${label}${curNote(s, field)}<input id="f-${field}" data-f="${field}" data-n="1" value="${esc(numInput(s[field]))}" ${extra}></label>`
   : `<label>${label}<input id="f-${field}" data-f="${field}" value="${esc(s[field])}" ${extra}></label>`;
+// " · recorded in USD" next to an amount recorded in another currency than the Settings one (a new value takes the Settings one).
+export const curNote = (o, field) => { const c = o?.[store.CUR_FIELD[field]]; return c && c !== currency() && o[field] !== null && o[field] !== undefined ? ` <span class="meta">recorded in ${esc(c)}</span>` : ''; };
 export const fixed = (label, value) => `<label>${label}<input value="${esc(value)}" disabled></label>`;
 export const dateField = (field, label, s) => `<label>${label}<input type="date" id="f-${field}" data-f="${field}" value="${esc(s[field])}"></label>`;
 

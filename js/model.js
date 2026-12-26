@@ -22,8 +22,9 @@ export const isSealed = s => s.status === SEALED;
 export const isSold = s => s.status === SOLD;
 export const owned = () => Object.entries(sets()).filter(([, s]) => !isSold(s));   // the collection: everything not sold
 export const missingOf = s => isSealed(s) || isSold(s) ? 0 : (s.missing || []).reduce((a, p) => a + Math.max(0, (+p.need || 0) - (+p.have || 0)), 0);
-export const { paidOf, restCostOf, extraCostOf, totalCostOf } = val;
-export const profitOf = s => num(s.salePrice) - totalCostOf(s);
+// Costs, sale and profit are sums by currency ({ EUR: 120 }): see value.js and the sum helpers in util.js.
+export const { paidOf, restCostOf, extraCostOf, totalCostOf, saleOf, profitOf, valueSum } = val;
+export const { setAmount, syncMoves } = store;
 export const estimateOf = s => val.estimate(s, pricesData(), settings(), missingOf(s));
 export const setTitle = s => [s.number, s.name].filter(Boolean).join(' · ') || 'Untitled set';
 export const byNumber = (a, b) => String(a.number || '').localeCompare(String(b.number || ''), undefined, { numeric: true });
@@ -67,9 +68,11 @@ export function applyCatalog(s, row, overwrite) {
 export const catalogRow = number => { const n = String(number || '').trim(); return n ? cat.catalog()?.byNum.get(/-\d+$/.test(n) ? n : n + '-1') : null; };
 
 /* ---- history of movements ---- */
-// Each entry: { id, date: 'YYYY-MM-DD', at: timestamp, type: 'in' | 'status' | 'move' | 'out', from, to, note }.
+// Each entry: { id, date: 'YYYY-MM-DD', at: timestamp, type: 'in' | 'status' | 'move' | 'out', from, to, note },
+// plus amount and cur (ISO 4217) on "in" (purchase price) and "out" (sale price) when there is one.
 export function logMove(s, type, from = '', to = '', note = '', date = today()) {
   (s.history ||= []).push({ id: uid(), date: date || today(), at: Date.now(), type, from: from || '', to: to || '', note: note || '' });
+  if (type === 'in' || type === 'out') store.syncMoves(s);
 }
 
 /* ---- what the "Parts & work" tab shows for each status ---- */

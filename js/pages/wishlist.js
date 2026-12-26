@@ -3,10 +3,10 @@
 import * as store from '../store.js';
 import * as val from '../value.js';
 import * as cat from '../catalog.js';
-import { esc, uid, num, numOrNull, money, today, fmtDate, parseInput, isBadNum, numInput, numberHint, curSign, currency } from '../util.js';
-import { state, sets, labelOf, isSold, paidOf, setTitle, copyKey, applyCatalog, themeIdFor, pricesData, UNPAID, SEALED } from '../model.js';
+import { esc, uid, num, numOrNull, money, today, fmtDate, parseInput, isBadNum, numInput, numberHint, curSign, currency, moneyOf, sumOf } from '../util.js';
+import { state, sets, labelOf, isSold, paidOf, setTitle, copyKey, applyCatalog, themeIdFor, pricesData, setAmount, syncMoves, UNPAID, SEALED } from '../model.js';
 import { $, route, ui, toast, ask, run } from '../ui/core.js';
-import { statusTag, photoBox, setLinks, rebrickableLink, extA, viewToggle, collection, priceStatusNote } from '../ui/widgets.js';
+import { statusTag, photoBox, setLinks, rebrickableLink, extA, viewToggle, collection, priceStatusNote, curNote } from '../ui/widgets.js';
 import { askNewSet, catalogSearchBox } from './add.js';
 
 export const PRIORITIES = [['must', 'Must have'], ['nice', 'Nice to have'], ['someday', 'Someday']];
@@ -20,19 +20,25 @@ const condText = c => c === 'N' ? 'New / sealed' : 'Used';
 const yesNo = v => v === 'yes' ? 'yes' : v === 'no' ? 'no' : '?';
 
 /* ---- offers ---- */
+// Each offer has one currency (cur) for its price and shipping. Amounts in different currencies are not compared.
+const curOf = o => o?.cur || 'EUR';
 const total = o => num(o.price) + num(o.shipping);
-const sortedOffers = w => [...(w.offers || [])].filter(o => num(o.price)).sort((a, b) => total(a) - total(b));
+// Cheapest first; offers in the Settings currency come before the others.
+const sortedOffers = w => [...(w.offers || [])].filter(o => num(o.price))
+  .sort((a, b) => (curOf(a) !== currency()) - (curOf(b) !== currency()) || total(a) - total(b));
 const bestOffer = w => sortedOffers(w)[0];
-const isDeal = w => { const b = bestOffer(w); return !!(b && num(w.maxPrice) && total(b) <= num(w.maxPrice)); };
-// "−12% vs market" for a price in the given condition, or ''.
-function vsMarket(w, price, cond) {
+const sameCur = (o, w) => curOf(o) === (w.maxCur || 'EUR');
+const isDeal = w => { const b = bestOffer(w); return !!(b && num(w.maxPrice) && sameCur(b, w) && total(b) <= num(w.maxPrice)); };
+// "−12% vs market" for a price in the given condition, or ''. Market prices are in the Settings currency.
+function vsMarket(w, price, cond, cur) {
+  if ((cur || 'EUR') !== currency()) return '';
   const cmp = val.versusMarket(price, val.priceEntry(pricesData(), w), cond);
   return cmp ? `<span class="tag ${cmp.pct <= 0 ? 'good' : 'bad'}">${cmp.pct <= 0 ? '−' : '+'}${Math.abs(Math.round(cmp.pct))}% vs market</span>` : '';
 }
-function vsMax(w, t) {
-  const max = num(w.maxPrice); if (!max) return '';
+function vsMax(w, t, cur) {
+  const max = num(w.maxPrice); if (!max || (cur || 'EUR') !== (w.maxCur || 'EUR')) return '';
   const d = t - max;
-  return d <= 0 ? `<span class="pos">${money(-d)} under your max</span>` : `<span class="neg">${money(d)} over your max</span>`;
+  return d <= 0 ? `<span class="pos">${money(-d, cur)} under your max</span>` : `<span class="neg">${money(d, cur)} over your max</span>`;
 }
 
 /* ---- quick searches on shopping sites ---- */
@@ -51,19 +57,19 @@ export function wishlistPage() {
   const items = Object.entries(wishes()).sort((a, b) => prioRank(a[1].priority) - prioRank(b[1].priority) || (b[1].created || 0) - (a[1].created || 0));
   const bought = Object.entries(sets()).filter(([, s]) => s.fromWish)
     .sort((a, b) => String(b[1].acquiredDate || '').localeCompare(String(a[1].acquiredDate || '')));
-  const paid = bought.reduce((a, [, s]) => a + paidOf(s), 0);
+  const paid = sumOf(...bought.map(([, s]) => paidOf(s)));
   return `<section>
     <div class="head"><h1>Wishlist <small>${items.length || ''}</small></h1><span class="row2">${viewToggle()}<a class="btn pri" href="#/wishadd">+ Add a set</a></span></div>
     <p class="note">Sets you want to buy, most wanted first. Open one to record the offers you see around and compare them. ${priceStatusNote()}</p>
     ${items.length ? collection(items, {
         href: id => '#/wish/' + encodeURIComponent(id), copies: false,
-        meta: w => { const b = bestOffer(w); return [prioLabel(w.priority), condText(condOf(w)), num(w.maxPrice) ? 'max ' + money(num(w.maxPrice)) : '',
-          b ? `best ${money(total(b))}${b.where ? ' (' + b.where + ')' : ''}` : 'no offers yet', ownedCount(w) ? `you own ${ownedCount(w)}` : '']; },
-        right: (id, w) => isDeal(w) ? '<span class="tag good">Deal</span>' : (bestOffer(w) ? vsMarket(w, total(bestOffer(w)), condOf(w)) : '') })
+        meta: w => { const b = bestOffer(w); return [prioLabel(w.priority), condText(condOf(w)), num(w.maxPrice) ? 'max ' + money(num(w.maxPrice), w.maxCur) : '',
+          b ? `best ${money(total(b), curOf(b))}${b.where ? ' (' + b.where + ')' : ''}` : 'no offers yet', ownedCount(w) ? `you own ${ownedCount(w)}` : '']; },
+        right: (id, w) => isDeal(w) ? '<span class="tag good">Deal</span>' : (bestOffer(w) ? vsMarket(w, total(bestOffer(w)), condOf(w), curOf(bestOffer(w))) : '') })
       : '<p class="empty">The wishlist is empty.</p>'}
-    ${bought.length ? `<h2>Bought from the wishlist <small>${bought.length} · ${money(paid)} paid</small></h2>
+    ${bought.length ? `<h2>Bought from the wishlist <small>${bought.length} · ${moneyOf(paid)} paid</small></h2>
       ${collection(bought, { copies: false,
-        meta: s => [s.acquiredDate ? 'bought ' + fmtDate(s.acquiredDate) : '', UNPAID.includes(s.acquisition) ? labelOf('acquisition', s.acquisition) : 'paid ' + money(paidOf(s)), num(s.fromWish.maxPrice) ? 'max ' + money(num(s.fromWish.maxPrice)) : '', isSold(s) ? 'since sold' : ''],
+        meta: s => [s.acquiredDate ? 'bought ' + fmtDate(s.acquiredDate) : '', UNPAID.includes(s.acquisition) ? labelOf('acquisition', s.acquisition) : 'paid ' + moneyOf(paidOf(s)), num(s.fromWish.maxPrice) ? 'max ' + money(num(s.fromWish.maxPrice), s.fromWish.maxCur) : '', isSold(s) ? 'since sold' : ''],
         right: (id, s) => statusTag(s.status) })}` : ''}
   </section>`;
 }
@@ -76,12 +82,12 @@ export function wishPage(id) {
   const base = val.marketBase(e, cond), rrp = val.retailOf(e, currency()), stock = e?.stock?.[cond];
   const offers = sortedOffers(w), noPrice = (w.offers || []).filter(o => !num(o.price));
   const sel = (k, label, opts) => `<label>${label}<select id="w-${k}" data-w="${k}" data-id="${esc(id)}">${opts.map(([v, l]) => `<option value="${v}"${(w[k] || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  const offerRow = (o, i) => { const t = total(o); return `<div class="offer${i === 0 ? ' best' : ''}">
-      <span class="oprice"><b>${money(t)}</b>${num(o.shipping) ? `<span class="meta">${money(num(o.price))} + ${money(num(o.shipping))} shipping</span>` : ''}</span>
+  const offerRow = (o, i) => { const t = total(o), c = curOf(o); return `<div class="offer${i === 0 ? ' best' : ''}">
+      <span class="oprice"><b>${money(t, c)}</b>${num(o.shipping) ? `<span class="meta">${money(num(o.price), c)} + ${money(num(o.shipping), c)} shipping</span>` : ''}</span>
       <span class="owhere"><b>${esc(o.where || '—')}</b>${o.url ? ' ' + extA(esc(o.url), 'open') : ''}
         <span class="meta">${[condText(o.cond), `box ${yesNo(o.box)}`, `instructions ${yesNo(o.instructions)}`, o.date ? fmtDate(o.date) : ''].filter(Boolean).join(' · ')}</span>
         ${o.note ? `<span class="meta">${esc(o.note)}</span>` : ''}</span>
-      <span class="overdict">${i === 0 ? '<span class="tag soft">Best</span>' : ''}${vsMax(w, t)} ${vsMarket(w, t, o.cond === 'N' ? 'N' : 'U')}</span>
+      <span class="overdict">${i === 0 ? '<span class="tag soft">Best</span>' : ''}${vsMax(w, t, c)} ${vsMarket(w, t, o.cond === 'N' ? 'N' : 'U', c)}</span>
       <span class="oact"><button class="pri small" data-wish-buy="${esc(id)}" data-offer="${esc(o.id)}">Bought this one</button>
         <button class="x small" data-offer-del="${esc(o.id)}" aria-label="Delete offer">✕</button></span></div>`; };
   return `<section class="wishp" data-wish="${esc(id)}">
@@ -90,7 +96,7 @@ export function wishPage(id) {
       ${photoBox(w, 'ph sum')}
       <div class="sumf">
         <div class="f3">${sel('cond', 'Condition wanted', [['U', 'Used'], ['N', 'New / sealed']])}
-          <label>Max I would pay (${curSign()})<input id="w-maxPrice" data-w="maxPrice" data-id="${esc(id)}" inputmode="decimal" value="${esc(numInput(w.maxPrice))}"></label>
+          <label>Max I would pay (${curSign()})${curNote(w, 'maxPrice')}<input id="w-maxPrice" data-w="maxPrice" data-id="${esc(id)}" inputmode="decimal" value="${esc(numInput(w.maxPrice))}"></label>
           ${sel('priority', 'Priority', PRIORITIES)}</div>
         <p class="sumline">${[base ? `Market (${cond === 'N' ? 'new' : 'used'}): <b>${money(base.price)}</b> <span class="meta">${esc(base.how)}</span>` : 'No market prices yet',
           stock?.lots ? `for sale now ${money(stock.min)} – ${money(stock.max)}` : '', rrp ? `original retail ${money(rrp)}` : ''].filter(Boolean).join(' · ')}</p>
@@ -139,10 +145,13 @@ async function buy(wid, offerId) {
   const base = await askNewSet(`Add ${setTitle(w)} to the collection`, { acquisition: 'bought', status: cond === 'N' ? SEALED : '' }); if (!base) return;
   const nid = uid(), row = cat.catalog()?.byNum.get(w.catalogNum);
   const bought = base.acquisition === 'bought';
-  const s = sets()[nid] = { ...base, price: bought && o ? numOrNull(o.price) : null, acquiredFrom: o?.where || '', notes: w.note || '',
-    fromWish: { added: w.created ? new Date(w.created).toISOString().slice(0, 10) : '', cond, maxPrice: numOrNull(w.maxPrice), offer: o ? total(o) : null, priority: w.priority || '' } };
+  const price = bought && o ? numOrNull(o.price) : null;
+  const s = sets()[nid] = { ...base, price, ...(price !== null ? { priceCur: curOf(o) } : {}), acquiredFrom: o?.where || '', notes: w.note || '',
+    fromWish: { added: w.created ? new Date(w.created).toISOString().slice(0, 10) : '', cond, maxPrice: numOrNull(w.maxPrice), ...(w.maxCur ? { maxCur: w.maxCur } : {}),
+      offer: o ? total(o) : null, ...(o ? { offerCur: curOf(o) } : {}), priority: w.priority || '' } };
+  syncMoves(s);   // the purchase price goes into the "in" movement
   if (o && base.status !== SEALED) { if (o.box) s.box = o.box; if (o.instructions) s.instructions = o.instructions; }
-  if (bought && o && num(o.shipping)) s.costs = [{ id: uid(), type: 'shipping', amount: num(o.shipping), date: base.acquiredDate || today(), note: o.where || '' }];
+  if (bought && o && num(o.shipping)) s.costs = [{ id: uid(), type: 'shipping', amount: num(o.shipping), cur: curOf(o), date: base.acquiredDate || today(), note: o.where || '' }];
   if (row) applyCatalog(s, row, true);
   else Object.assign(s, { catalogNum: w.catalogNum, number: w.number, name: w.name, year: w.year, pieces: numOrNull(w.pieces), img: w.img, theme: themeIdFor(w.theme) });
   delete wishes()[wid]; state.data.deleted[wid] = Date.now();
@@ -170,8 +179,8 @@ async function addWish(num) {
   const cond = $('#aw-cond', d).value;
   const wid = uid(), [main] = cat.themePath(row[3]);
   (state.data.wishlist ||= {})[wid] = { catalogNum: row[0], number: row[0].replace(/-1$/, ''), name: row[1], year: row[2] ? String(row[2]) : '',
-    theme: main || '', pieces: row[4] || null, img: cat.imageUrl(row), cond, maxPrice: max, priority: $('#aw-prio', d).value,
-    offers: [{ id: uid(), price, shipping: ship, where: $('#aw-where', d).value.trim(), cond, box: '', instructions: '', url: '', date: today(), note: '' }],
+    theme: main || '', pieces: row[4] || null, img: cat.imageUrl(row), cond, maxPrice: max, ...(max !== null ? { maxCur: currency() } : {}), priority: $('#aw-prio', d).value,
+    offers: [{ id: uid(), price, shipping: ship, cur: currency(), where: $('#aw-where', d).value.trim(), cond, box: '', instructions: '', url: '', date: today(), note: '' }],
     note: '', created: Date.now() };
   store.changed(wid); ui.catQuery = '';
   location.hash = '#/wish/' + encodeURIComponent(wid); toast('Added to the wishlist');
@@ -183,7 +192,7 @@ export const on = {
   change(t) {
     if (!t.dataset.w) return false;
     const w = wishes()[t.dataset.id], k = t.dataset.w;
-    if (w) { w[k] = store.NUMBER_FIELDS.has(k) ? parseInput(t.value) : t.value.trim(); store.changed(t.dataset.id); }
+    if (w) { if (store.NUMBER_FIELDS.has(k)) setAmount(w, k, parseInput(t.value)); else w[k] = t.value.trim(); store.changed(t.dataset.id); }
     return true;
   },
   click(b) {
@@ -208,7 +217,7 @@ export const on = {
     const price = parseInput($('#o-price').value), ship = parseInput($('#o-ship').value), where = $('#o-where').value.trim();
     if (isBadNum(price) || isBadNum(ship)) { toast(numberHint()); (isBadNum(price) ? $('#o-price') : $('#o-ship')).focus(); return true; }
     if (price === null) { toast('Enter the price you saw'); return true; }
-    (w.offers ||= []).push({ id: uid(), price, shipping: ship, where, cond: $('#o-cond').value,
+    (w.offers ||= []).push({ id: uid(), price, shipping: ship, cur: currency(), where, cond: $('#o-cond').value,
       box: $('#o-box').value, instructions: $('#o-instr').value, url: /^https?:\/\//.test($('#o-url').value.trim()) ? $('#o-url').value.trim() : '',
       date: $('#o-date').value || today(), note: $('#o-note').value.trim() });
     store.changed(route().arg); toast('Offer added');

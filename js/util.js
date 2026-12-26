@@ -9,7 +9,7 @@ export const newId = label => (String(label).toLowerCase().replace(/[^a-z0-9]+/g
 // The decimal separator chosen in Settings (comma by default): used to read what the user types and to show numbers.
 let DEC = ',';
 export const setDecimal = d => { DEC = d === '.' ? '.' : ','; };
-// The collection currency, an ISO 4217 code (Settings). Amounts are stored as plain numbers in this currency.
+// The currency of new amounts, an ISO 4217 code (Settings). Every amount is stored with its own currency code.
 export const CURRENCIES = [['EUR', 'Euro'], ['USD', 'US dollar'], ['GBP', 'Pound sterling'], ['CHF', 'Swiss franc'], ['SEK', 'Swedish krona'],
   ['NOK', 'Norwegian krone'], ['DKK', 'Danish krone'], ['PLN', 'Polish złoty'], ['CZK', 'Czech koruna'], ['HUF', 'Hungarian forint'],
   ['CAD', 'Canadian dollar'], ['AUD', 'Australian dollar'], ['NZD', 'New Zealand dollar'], ['JPY', 'Japanese yen']];
@@ -40,10 +40,34 @@ export const fmtNum = n => Number(n || 0).toLocaleString(LOCALE(), { maximumFrac
 export const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
 // The same, but empty stays empty (null), so "no price" and "price 0" stay different.
 export const numOrNull = v => { if (v === null || v === undefined || String(v).trim() === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
-export const money = n => (n || n === 0) && !isNaN(n) ? Number(n).toLocaleString(LOCALE(), { style: 'currency', currency: CUR }) : '';
+// An amount in its currency (the Settings currency when none is given): 1.234,50 €, 20,00 $.
+export const money = (n, cur) => (n || n === 0) && !isNaN(n) ? Number(n).toLocaleString(LOCALE(), { style: 'currency', currency: cur || CUR }) : '';
 // The currency sign for field labels: €, $, £, CHF, …
-export const curSign = () => new Intl.NumberFormat(LOCALE(), { style: 'currency', currency: CUR }).formatToParts(0).find(p => p.type === 'currency')?.value || CUR;
-export const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + money(Math.abs(n));
+export const curSign = cur => new Intl.NumberFormat(LOCALE(), { style: 'currency', currency: cur || CUR }).formatToParts(0).find(p => p.type === 'currency')?.value || cur || CUR;
+export const signed = (n, cur) => (n > 0 ? '+' : n < 0 ? '−' : '') + money(Math.abs(n), cur);
+
+/* ---- sums in several currencies ---- */
+// Amounts are never converted: a sum keeps each currency apart, { EUR: 120, USD: 30 }.
+// An amount without a code is from before codes were recorded, so it is in euro.
+export const addTo = (sum, amount, cur) => {
+  const x = Number(amount);
+  if (x && !isNaN(x)) { const c = cur || 'EUR'; sum[c] = +((sum[c] || 0) + x).toFixed(6); }
+  return sum;
+};
+export const sumOf = (...sums) => { const o = {}; for (const s of sums) for (const [c, v] of Object.entries(s || {})) addTo(o, v, c); return o; };
+export const minus = (a, b) => sumOf(a, Object.fromEntries(Object.entries(b || {}).map(([c, v]) => [c, -v])));
+// Currencies of a sum, the Settings currency first.
+const cursOf = s => Object.keys(s || {}).filter(c => Math.abs(s[c]) > 1e-9).sort((x, y) => (y === CUR) - (x === CUR) || x.localeCompare(y));
+export const moneyOf = s => { const k = cursOf(s); return k.length ? k.map(c => money(s[c], c)).join(' + ') : money(0); };
+export const signedOf = s => { const k = cursOf(s); return k.length ? k.map(c => signed(s[c], c)).join(' ') : signed(0); };
+export const isEmptySum = s => !cursOf(s).length;
+export const isNeg = s => { const k = cursOf(s); return k.some(c => s[c] < 0) && !k.some(c => s[c] > 0); };
+// The part of a sum in one currency (the Settings currency by default): for sorting, averages and charts.
+export const inCur = (s, cur) => (s || {})[cur || CUR] || 0;
+// [currency, amount] when a sum is in a single currency (or empty), null when it mixes currencies.
+export const single = s => { const k = cursOf(s); return k.length > 1 ? null : k.length ? [k[0], s[k[0]]] : [CUR, 0]; };
+// True when a sum has amounts in currencies other than the Settings one.
+export const hasOtherCur = s => cursOf(s).some(c => c !== CUR);
 
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const fmtDate = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : esc(s); };

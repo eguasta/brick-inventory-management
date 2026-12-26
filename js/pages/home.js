@@ -1,6 +1,6 @@
 // Home: key numbers, shortcuts to every section, recently updated sets, notes and news.
-import { esc, money, signed } from '../util.js';
-import { state, sets, list, owned, isSold, missingOf, totalCostOf, estimateOf, profitOf, FOR_SALE } from '../model.js';
+import { esc, moneyOf, signedOf, sumOf, isEmptySum } from '../util.js';
+import { state, sets, list, owned, isSold, missingOf, totalCostOf, estimateOf, valueSum, profitOf, FOR_SALE } from '../model.js';
 import { setRow } from '../ui/widgets.js';
 import { notesPreview } from './notes.js';
 
@@ -9,14 +9,14 @@ export function home() {
   const n = id => all.filter(s => s.status === id).length;
   const missing = all.reduce((a, s) => a + missingOf(s), 0);
   const restoring = n('restoring');
-  const spent = all.reduce((a, s) => a + totalCostOf(s), 0);
-  const worth = all.reduce((a, s) => a + (estimateOf(s)?.value || 0), 0);
+  const spent = sumOf(...all.map(totalCostOf));
+  const worth = sumOf(...all.map(s => valueSum(estimateOf(s))));
   const wish = Object.keys(state.data.wishlist || {}).length;
   const sold = Object.values(sets()).filter(isSold);
   const recent = Object.entries(sets()).sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0)).slice(0, 5);
   const stats = [
     [all.length, 'sets'], [n('complete') + n('sealed'), 'complete'], [restoring, 'in restoration'],
-    [missing, 'missing parts', missing > 0], [money(spent) || money(0), 'spent'], [worth ? money(worth) : '—', 'estimated value'],
+    [missing, 'missing parts', missing > 0], [moneyOf(spent), 'spent'], [isEmptySum(worth) ? '—' : moneyOf(worth), 'estimated value'],
   ];
   const tiles = [
     // Same order as the menu; the last field marks the Storage / Sold / Value group.
@@ -25,8 +25,8 @@ export function home() {
     ['#/restorations', 'Restorations', restoring ? `${restoring} in progress` : 'None in progress', 'i-tools'],
     ['#/parts', 'Parts to find', missing ? `${missing} missing` : 'Nothing missing', 'i-parts'],
     ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin', 1],
-    ['#/sold', 'Sold', sold.length ? `${sold.length} sold · ${signed(sold.reduce((a, s) => a + profitOf(s), 0))}` : n(FOR_SALE) ? `${n(FOR_SALE)} for sale` : 'Nothing sold', 'i-tag', 1],
-    ['#/value', 'Value', worth ? money(worth) + ' estimated' : 'Costs and prices', 'i-chart', 1],
+    ['#/sold', 'Sold', sold.length ? `${sold.length} sold · ${signedOf(sumOf(...sold.map(profitOf)))}` : n(FOR_SALE) ? `${n(FOR_SALE)} for sale` : 'Nothing sold', 'i-tag', 1],
+    ['#/value', 'Value', !isEmptySum(worth) ? moneyOf(worth) + ' estimated' : 'Costs and prices', 'i-chart', 1],
   ];
   return `<section class="dash">
     <h1>Your collection</h1>

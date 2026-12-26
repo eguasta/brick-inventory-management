@@ -72,7 +72,7 @@ export function settingsPage() {
         ${sel('format.currency', CURRENCIES.map(([c, l]) => [c, `${c} — ${l}`]), 'Currency')}
       </div>
       <p class="note">The same look and number format are used on all your devices. Number fields accept only the chosen decimal separator.
-        All amounts are recorded in the chosen currency (${esc(currency())}); changing it does not convert them.</p>
+        Each amount is recorded with its currency: new amounts in the chosen one (${esc(currency())}), those already recorded keep theirs. Nothing is converted.</p>
     </div>
 
     <h2>Prices</h2>
@@ -186,8 +186,8 @@ export const on = {
       const from = currency(), to = t.value;
       if (from === to) return;
       if (!await ask({ title: `Change the currency to ${to}?`, ok: 'Change currency', danger: true,
-        body: `<p>All amounts already recorded (prices, costs, values, sales, offers) are in <b>${esc(from)}</b>. They are <b>not converted</b>: the same numbers will be shown as ${esc(to)}.</p>
-          <p>Change it only if you start a collection in ${esc(to)} or if the amounts were really in ${esc(to)}. Market prices are fetched in ${esc(to)} from the next weekly update.</p>` })) { t.value = from; return; }
+        body: `<p>New amounts (prices, costs, values, sales, offers) will be recorded in <b>${esc(to)}</b>. The amounts already recorded keep their currency (${esc(from)}) and are <b>not converted</b>.</p>
+          <p>Totals show each currency separately; amounts in different currencies are not compared. Market prices are fetched in ${esc(to)} from the next weekly update.</p>` })) { t.value = from; return; }
       setPath('format.currency', to); store.settingsChanged();
     });
     if (t.dataset.st) {

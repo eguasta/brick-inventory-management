@@ -1,6 +1,6 @@
 // Analytics (beta): key figures and bar charts of the collection, money, themes, decades and places.
-import { num, money, signed, fmtNum } from '../util.js';
-import { state, sets, list, labelOf, owned, isSold, missingOf, paidOf, restCostOf, totalCostOf, profitOf, estimateOf,
+import { num, money, signed, fmtNum, currency, addTo, sumOf, minus, moneyOf, signedOf, inCur, single, isNeg, hasOtherCur } from '../util.js';
+import { state, sets, list, labelOf, owned, isSold, missingOf, paidOf, restCostOf, totalCostOf, saleOf, profitOf, estimateOf, valueSum,
   setTitle, copyKey, COMPLETE, SEALED, SOLD } from '../model.js';
 import { bars } from '../ui/widgets.js';
 
@@ -26,23 +26,30 @@ export function analyticsPage() {
   const missing = own.reduce((a, [, s]) => a + missingOf(s), 0);
   const missingSets = own.filter(([, s]) => missingOf(s)).length;
 
-  const cost = own.reduce((a, [, s]) => a + totalCostOf(s), 0);
+  // Totals keep each currency apart (nothing is converted). Averages, percentages and charts use only the
+  // amounts in the Settings currency (C).
+  const C = currency();
+  const cost = sumOf(...own.map(([, s]) => totalCostOf(s)));
   const ests = own.map(([id, s]) => [id, s, estimateOf(s)]);
   const valued = ests.filter(([, , e]) => e);
-  const value = valued.reduce((a, [, , e]) => a + e.value, 0);
-  const valuedCost = valued.reduce((a, [, s]) => a + totalCostOf(s), 0);
-  const gain = value - valuedCost;
-  const revenue = soldSets.reduce((a, [, s]) => a + num(s.salePrice), 0);
-  const realised = soldSets.reduce((a, [, s]) => a + profitOf(s), 0);
-  const restSpent = all.reduce((a, [, s]) => a + restCostOf(s), 0);
-  const paidSets = own.filter(([, s]) => paidOf(s) > 0);
+  const value = sumOf(...valued.map(([, , e]) => valueSum(e)));
+  const valuedCost = sumOf(...valued.map(([, s]) => totalCostOf(s)));
+  const gain = minus(value, valuedCost);
+  const revenue = sumOf(...soldSets.map(([, s]) => saleOf(s)));
+  const realised = sumOf(...soldSets.map(([, s]) => profitOf(s)));
+  const restSpent = sumOf(...all.map(([, s]) => restCostOf(s)));
+  const paidSets = own.filter(([, s]) => inCur(paidOf(s), C) > 0);
+  const wishMax = sumOf(...Object.values(state.data.wishlist || {}).map(w => addTo({}, num(w.maxPrice), w.maxCur)));
+  const mixed = [cost, value, revenue, restSpent, wishMax].some(hasOtherCur);
+  const pct = valuedCost[C] && single(valuedCost)?.[0] === C && single(value)?.[0] === C ? Math.round(inCur(gain, C) / valuedCost[C] * 100) : null;
 
   // Money spent per year: purchases (date acquired), restorations and other costs (their own dates).
-  const spend = [];
+  const spend = [], inC = cur => (cur || 'EUR') === C;
   for (const [, s] of all) {
-    if (paidOf(s)) spend.push([yearOf(s.acquiredDate) || 'No date', paidOf(s)]);
-    for (const r of s.restorations || []) if (num(r.cost)) spend.push([yearOf(r.date) || 'No date', num(r.cost)]);
-    for (const c of s.costs || []) if (num(c.amount)) spend.push([yearOf(c.date) || 'No date', num(c.amount)]);
+    const p = inCur(paidOf(s), C);
+    if (p) spend.push([yearOf(s.acquiredDate) || 'No date', p]);
+    for (const r of s.restorations || []) if (num(r.cost) && inC(r.cur)) spend.push([yearOf(r.date) || 'No date', num(r.cost)]);
+    for (const c of s.costs || []) if (num(c.amount) && inC(c.cur)) spend.push([yearOf(c.date) || 'No date', num(c.amount)]);
   }
   const spendRows = grouped(spend, 99).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 
@@ -51,9 +58,12 @@ export function analyticsPage() {
   const byDecade = grouped(own.map(([, s]) => [/^\d{4}$/.test(String(s.year || '')) ? String(s.year).slice(0, 3) + '0s' : 'Unknown', 1]), 99)
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const byPlace = grouped(own.map(([, s]) => [labelOf('locations', s.location) || 'No location', 1]));
-  const topValue = valued.sort((a, b) => b[2].value - a[2].value).slice(0, 5).map(([id, s, e]) => [setTitle(s), e.value, '#/set/' + encodeURIComponent(id)]);
-  const topGain = ests.filter(([, s, e]) => e && totalCostOf(s)).map(([id, s, e]) => [setTitle(s), e.value - totalCostOf(s), '#/set/' + encodeURIComponent(id)])
-    .filter(r => r[2] && r[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const topValue = valued.filter(([, , e]) => inC(e.cur)).sort((a, b) => b[2].value - a[2].value).slice(0, 5)
+    .map(([id, s, e]) => [setTitle(s), e.value, '#/set/' + encodeURIComponent(id)]);
+  // Gain of a set only when its value and costs are all in C.
+  const topGain = ests.filter(([, s, e]) => e && inCur(totalCostOf(s), C)).map(([id, s, e]) => [id, s, single(minus(valueSum(e), totalCostOf(s)))])
+    .filter(([, , g]) => g && g[0] === C && g[1] > 0).map(([id, s, g]) => [setTitle(s), g[1], '#/set/' + encodeURIComponent(id)])
+    .sort((a, b) => b[1] - a[1]).slice(0, 5);
 
   const wish = Object.values(state.data.wishlist || {});
   const fromWish = all.filter(([, s]) => s.fromWish).length;
@@ -77,18 +87,19 @@ export function analyticsPage() {
 
     <h2>Money</h2>
     <div class="stats">
-      ${tile(money(cost), 'spent on the collection')}
-      ${tile(money(value), `estimated value (${valued.length}/${n} sets)`)}
-      ${tile(signed(gain), 'gain on valued sets', gain >= 0 ? 'good' : 'hot')}
-      ${tile(valuedCost ? (gain >= 0 ? '+' : '−') + Math.abs(Math.round(gain / valuedCost * 100)) + '%' : '—', 'return on valued sets', gain >= 0 ? 'good' : 'hot')}
-      ${tile(paidSets.length ? money(paidSets.reduce((a, [, s]) => a + paidOf(s), 0) / paidSets.length) : '—', 'average price paid')}
-      ${tile(pieces && cost ? money(cost / pieces).replace(/(\.\d\d)\d*/, '$1') : '—', 'cost per piece')}
-      ${tile(money(restSpent), 'spent on restorations')}
-      ${tile(signed(realised), `profit on ${soldSets.length} sold (${money(revenue)} revenue)`, realised >= 0 ? 'good' : 'hot')}
+      ${tile(moneyOf(cost), 'spent on the collection')}
+      ${tile(moneyOf(value), `estimated value (${valued.length}/${n} sets)`)}
+      ${tile(signedOf(gain), 'gain on valued sets', isNeg(gain) ? 'hot' : 'good')}
+      ${tile(pct === null ? '—' : (pct >= 0 ? '+' : '−') + Math.abs(pct) + '%', 'return on valued sets', pct !== null && pct < 0 ? 'hot' : 'good')}
+      ${tile(paidSets.length ? money(paidSets.reduce((a, [, s]) => a + inCur(paidOf(s), C), 0) / paidSets.length) : '—', 'average price paid')}
+      ${tile(pieces && inCur(cost, C) ? money(inCur(cost, C) / pieces) : '—', 'cost per piece')}
+      ${tile(moneyOf(restSpent), 'spent on restorations')}
+      ${tile(signedOf(realised), `profit on ${soldSets.length} sold (${moneyOf(revenue)} revenue)`, isNeg(realised) ? 'hot' : 'good')}
     </div>
+    ${mixed ? `<p class="note">Amounts are in more than one currency: totals show each one separately (nothing is converted); averages, percentages and charts count only the amounts in ${C}.</p>` : ''}
 
     <div class="acols">
-      <div><h2>Spending per year</h2>${bars(spendRows, money)}
+      <div><h2>Spending per year <small>${C}</small></h2>${bars(spendRows, money)}
         <p class="note">Purchases by date acquired, restorations and other costs by their own date. Includes sets sold since.</p></div>
       <div><h2>Sets by status</h2>${bars(byStatus)}</div>
       <div><h2>Most valuable sets</h2>${bars(topValue, money)}</div>
@@ -99,7 +110,7 @@ export function analyticsPage() {
       <div><h2>Wishlist</h2>
         <div class="stats three">
           ${tile(wish.length, 'sets wanted')}
-          ${tile(money(wish.reduce((a, w) => a + num(w.maxPrice), 0)), 'total of your max prices')}
+          ${tile(moneyOf(wishMax), 'total of your max prices')}
           ${tile(fromWish, 'bought from it')}
         </div></div>
     </div>

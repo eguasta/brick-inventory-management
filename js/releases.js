@@ -6,9 +6,12 @@ export const RELEASES = [
     unreleased: true,
     date: 'changes since 0.8.0',
     notes: [
-      'Currency in Settings → Appearance, as an ISO 4217 code (EUR, USD, GBP, CHF, …): amounts and field labels follow it. Everything recorded so far is registered as EUR. Changing it asks for confirmation, because amounts are not converted',
+      'Currency in Settings → Appearance, as an ISO 4217 code (EUR, USD, GBP, CHF, …): each amount is recorded with its own currency (price paid, sale and asking price, your valuation, costs, restorations, wishlist max price and offers, and the purchase and sale movements of the history). New amounts take the chosen currency; everything recorded so far is EUR. Nothing is converted',
+      'Totals (Home, Value, Sold, Analytics, a set’s costs and profit) keep each currency apart, e.g. “1.234,00 € + 20,00 $”; amounts in different currencies are not compared (wishlist max price, gains). Analytics averages and charts count only the amounts in the chosen currency',
+      'An amount field recorded in another currency says so (“recorded in EUR”); typing a new value records it in the chosen currency',
+      'The sale price is now in the “Sold” movement of the history (amount and currency), no longer written in its note',
       'Market prices are fetched by the weekly update in the chosen currency; until then prices in another currency are not used. Original retail prices: German shop for EUR, UK for GBP, US for USD',
-      'Data file version 7: the currency is recorded in settings.format.currency',
+      'Data file version 8: currency codes next to every amount',
     ],
   },
   {

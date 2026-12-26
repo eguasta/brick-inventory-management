@@ -44,7 +44,7 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
 - List or grid view in every section
 - For sale and Sold: asking price, sale price, profit
-- Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point) and currency (ISO code),
+- Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point) and currency of new amounts (ISO code),
   checked strictly in every number field
 - Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, Notes, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
@@ -129,12 +129,12 @@ Files in the app folder of your Dropbox:
 | `backups/inventory-YYYY-MM-DD.json` | the app, once a week | dated copies of `inventory.json`; the last 12 are kept |
 | `prices.json` | the price updater | market and retail prices (below) |
 
-`inventory.json` (schema 7). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
+`inventory.json` (schema 8). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
 
 ```json
 {
   "app": "brick-inventory-management",
-  "schema": 7,
+  "schema": 8,
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
   "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
@@ -151,20 +151,20 @@ Files in the app folder of your Dropbox:
       "status": "incomplete", "location": "<location id>",
       "physical": "built", "condition": "good", "stickers": "applied",
       "box": "yes", "boxCond": "good", "instructions": "yes", "instrCond": "mint", "notes": "",
-      "acquisition": "bought", "price": 120, "acquiredFrom": "Flea market", "acquiredDate": "2024-05-01",
+      "acquisition": "bought", "price": 120, "priceCur": "EUR", "acquiredFrom": "Flea market", "acquiredDate": "2024-05-01",
       "manualValue": null, "askingPrice": null,
       "salePrice": null, "saleDate": "", "soldTo": "",
-      "fromWish": { "added": "2024-04-01", "cond": "U", "maxPrice": 130, "offer": 120 },
+      "fromWish": { "added": "2024-04-01", "cond": "U", "maxPrice": 130, "maxCur": "EUR", "offer": 120, "offerCur": "EUR" },
       "missing": [{ "id": "…", "code": "3001", "color": "Red", "desc": "Brick 2x4", "need": 2, "have": 0 }],
-      "restorations": [{ "id": "…", "type": "cleaning", "date": "2026-12-26", "cost": 5, "note": "", "at": 0 }],
-      "costs": [{ "id": "…", "type": "shipping", "amount": 12, "date": "2026-12-01", "note": "" }],
-      "history": [{ "id": "…", "date": "2024-05-01", "at": 0, "type": "in", "from": "", "to": "", "note": "Bought" }],
+      "restorations": [{ "id": "…", "type": "cleaning", "date": "2026-12-26", "cost": 5, "cur": "EUR", "note": "", "at": 0 }],
+      "costs": [{ "id": "…", "type": "shipping", "amount": 12, "cur": "EUR", "date": "2026-12-01", "note": "" }],
+      "history": [{ "id": "…", "date": "2024-05-01", "at": 0, "type": "in", "from": "", "to": "", "note": "Bought", "amount": 120, "cur": "EUR" }],
       "created": 0, "updated": 0
     }
   },
   "wishlist": { "<id>": { "catalogNum": "6086-1", "number": "6086", "name": "…", "year": "1992", "theme": "Castle",
-                          "pieces": 588, "img": "…", "cond": "U", "maxPrice": 200, "priority": "must", "note": "",
-                          "offers": [{ "id": "…", "price": 180, "shipping": 8, "where": "Vinted", "cond": "U", "box": "yes",
+                          "pieces": 588, "img": "…", "cond": "U", "maxPrice": 200, "maxCur": "EUR", "priority": "must", "note": "",
+                          "offers": [{ "id": "…", "price": 180, "shipping": 8, "cur": "EUR", "where": "Vinted", "cond": "U", "box": "yes",
                                        "instructions": "", "url": "https://…", "date": "2026-12-26", "note": "" }],
                           "created": 0, "updated": 0 } },
   "notes": { "<id>": { "text": "…", "done": false, "created": 0, "updated": 0 } },
@@ -175,14 +175,17 @@ Files in the app folder of your Dropbox:
 - `invId` is the inventory id of the copy, given once from the `nextInvNo` counter (which only grows): it never
   changes and is never reused. The `<id>` key is the internal id used to link devices and photos.
 - `history` types: `in` (entered the collection), `status` (from → to status id), `move` (from → to location id), `out` (sold).
+  `in` and `out` also carry the purchase and sale price as `amount` and `cur`.
 - `fromWish` is kept when a wishlist item is bought, so the wishlist can show what was bought from it.
 - `deleted` records when an item was deleted, so other devices delete it too when merging; records older than 90 days are removed.
 - Merging two versions: for each set, note and wishlist item the newest `updated` wins; `lists` and `settings` go with the newest `listsUpdated` / `settingsUpdated`.
 - Older files are upgraded when read and saved again: schema 4 turned amounts typed as text into numbers,
   schema 5 gave every set its inventory id (oldest first), schema 6 turned the single wishlist offer and seller into
-  the first entry of `offers`.
-- All amounts are plain numbers in the currency of `settings.format.currency` (ISO 4217 code; files older than
-  schema 7 are recorded as EUR). Changing the currency does not convert them.
+  the first entry of `offers`, schema 8 recorded every amount as EUR.
+- Every amount is a plain number with its currency next to it (ISO 4217 code): `priceCur`, `saleCur`, `askingCur`,
+  `valueCur` (for `manualValue`) and `maxCur` on sets and wishlist items, `cur` on costs, restorations and offers
+  (one for price and shipping). New amounts are recorded in `settings.format.currency`; those already recorded keep
+  theirs. Nothing is converted: totals keep each currency apart, and amounts in different currencies are not compared.
 - Wishlist `priority`: `must`, `nice` or `someday`. Offer `box` and `instructions`: `yes`, `no` or empty (not known).
 
 `prices.json` (written by the price updater, read-only for the app):

@@ -3,9 +3,9 @@
 // and merges changes made on another device at the same time.
 // The file format is described in README.md ("Data format"); SCHEMA is its version.
 import * as dbx from './dropbox.js';
-import { numOrNull } from './util.js';
+import { numOrNull, currency } from './util.js';
 
-export const SCHEMA = 7;
+export const SCHEMA = 8;
 const DAY = 864e5;
 const KEEP_DELETED = 90 * DAY;     // deletions are remembered this long, so other devices can apply them
 
@@ -107,12 +107,14 @@ function normalize(d) {
 // Schema 5 added inventory ids (SET-000001), given by assignInvIds() to every set that has none.
 // Schema 6: a wishlist item keeps a list of offers seen around (offers) instead of one offer and seller.
 // Schema 7: the currency of all amounts is recorded in settings.format.currency (ISO 4217 code; EUR for older files).
+// Schema 8: every amount carries its own currency code (see migrate8); settings.format.currency is the one for new amounts.
 function migrate(d) {
   const from = d.schema || 1;
   if (from < 2) migrate2(d);
   if (from < 4) migrate4(d);
   if (from < 6) migrate6(d);
   if (from < 7) d.settings.format.currency = 'EUR';   // everything recorded so far is in euro
+  if (from < 8) migrate8(d);
   d.schema = SCHEMA;
   pruneDeleted(d);
   assignInvIds(d);
@@ -167,6 +169,44 @@ function migrate6(d) {
 }
 // Fields of a set or wishlist item that hold numbers (the screens store them with numOrNull).
 export const NUMBER_FIELDS = new Set([...SET_NUMBERS, ...WISH_NUMBERS]);
+// Amount fields of a set or wishlist item and the field next to each that holds its currency (ISO 4217).
+// Costs, restorations and offers keep theirs in "cur"; the "in" and "out" movements of the history in amount + cur.
+export const CUR_FIELD = { price: 'priceCur', salePrice: 'saleCur', askingPrice: 'askingCur', manualValue: 'valueCur', maxPrice: 'maxCur' };
+// Schema 8: every amount recorded before gets the currency of the collection (settings.format.currency, EUR),
+// and the "in" and "out" movements get the purchase and sale amount.
+function migrate8(d) {
+  const c = d.settings.format.currency || 'EUR';
+  const stamp = (o, k, ck) => { if (o && numOrNull(o[k]) !== null && !o[ck]) o[ck] = c; };
+  for (const s of Object.values(d.sets)) {
+    for (const [k, ck] of Object.entries(CUR_FIELD)) stamp(s, k, ck);
+    if (s.fromWish) { stamp(s.fromWish, 'maxPrice', 'maxCur'); stamp(s.fromWish, 'offer', 'offerCur'); }
+    for (const r of s.restorations || []) stamp(r, 'cost', 'cur');
+    for (const x of s.costs || []) stamp(x, 'amount', 'cur');
+    for (const h of s.history || []) {
+      if (h.type === 'out' && /^for /.test(h.note || '')) h.note = s.soldTo || '';   // the sale price was written in the note
+    }
+    syncMoves(s);
+  }
+  for (const w of Object.values(d.wishlist)) {
+    stamp(w, 'maxPrice', 'maxCur');
+    for (const o of w.offers || []) if (!o.cur && (numOrNull(o.price) !== null || numOrNull(o.shipping) !== null)) o.cur = c;
+  }
+}
+// Copies the purchase price into the "in" movement of the history and the sale price into the last "out" one.
+const UNPAID_ACQ = ['gift', 'inherited', 'found'];
+export function syncMoves(s) {
+  const h = s.history || [];
+  const put = (e, amount, cur) => { if (!e) return; if (amount === null || amount === undefined) { delete e.amount; delete e.cur; } else { e.amount = amount; e.cur = cur || 'EUR'; } };
+  put(h.find(x => x.type === 'in'), UNPAID_ACQ.includes(s.acquisition) ? null : numOrNull(s.price), s.priceCur);
+  put([...h].reverse().find(x => x.type === 'out'), numOrNull(s.salePrice), s.saleCur);
+}
+// Stores an amount typed by the user with the currency chosen in Settings (or clears both), and updates the history.
+export function setAmount(o, k, v) {
+  o[k] = v;
+  const ck = CUR_FIELD[k];
+  if (ck) { if (v === null || v === undefined) delete o[ck]; else o[ck] = currency(); }
+  if (o.history) syncMoves(o);
+}
 // Forgets deletions older than KEEP_DELETED.
 function pruneDeleted(d) {
   const limit = Date.now() - KEEP_DELETED;

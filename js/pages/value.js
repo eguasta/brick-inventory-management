@@ -1,18 +1,20 @@
 // Value: what the collection cost and what it is worth; "Enter values" to type your own valuations.
 import * as store from '../store.js';
-import { esc, money, signed, parseInput, numInput, curSign } from '../util.js';
-import { sets, labelOf, owned, totalCostOf, estimateOf, byNumber, copyLabel } from '../model.js';
+import { esc, money, parseInput, numInput, curSign, moneyOf, signedOf, sumOf, minus, inCur, isNeg } from '../util.js';
+import { sets, labelOf, owned, totalCostOf, estimateOf, valueSum, byNumber, copyLabel, setAmount } from '../model.js';
 import { ui, render } from '../ui/core.js';
 import { photoBox, setLinks, viewToggle, collection, priceStatusNote } from '../ui/widgets.js';
 
 const SORTS = [['value', 'Highest value'], ['gain', 'Biggest gain'], ['loss', 'Biggest loss'], ['cost', 'Highest cost'], ['number', 'Set number']];
-const sorters = { value: (a, b) => b.v - a.v, gain: (a, b) => b.g - a.g, loss: (a, b) => a.g - b.g, cost: (a, b) => b.c - a.c, number: (a, b) => byNumber(a.s, b.s) };
+// Sums by currency are sorted by their part in the Settings currency.
+const sorters = { value: (a, b) => b.v - a.v, gain: (a, b) => inCur(b.g) - inCur(a.g), loss: (a, b) => inCur(a.g) - inCur(b.g),
+  cost: (a, b) => inCur(b.c) - inCur(a.c), number: (a, b) => byNumber(a.s, b.s) };
 
 export function valuePage() {
-  const rows = owned().map(([id, s]) => { const e = estimateOf(s), c = totalCostOf(s); return { id, s, e, c, v: e?.value || 0, g: e ? e.value - c : 0 }; });
+  const rows = owned().map(([id, s]) => { const e = estimateOf(s), c = totalCostOf(s); return { id, s, e, c, v: e?.value || 0, g: e ? minus(valueSum(e), c) : {} }; });
   const valued = rows.filter(r => r.e);
-  const cost = rows.reduce((a, r) => a + r.c, 0), worth = valued.reduce((a, r) => a + r.v, 0);
-  const costValued = valued.reduce((a, r) => a + r.c, 0);
+  const cost = sumOf(...rows.map(r => r.c)), worth = sumOf(...valued.map(r => valueSum(r.e)));
+  const diff = minus(worth, sumOf(...valued.map(r => r.c)));
   // While entering values the order stays by set number, so rows do not jump around.
   rows.sort(ui.valueEdit ? (a, b) => byNumber(a.s, b.s) : (a, b) => (!!b.e - !!a.e) || sorters[ui.valueSort](a, b));
   const by = new Map(rows.map(r => [r.id, r]));
@@ -21,9 +23,9 @@ export function valuePage() {
       ${ui.valueEdit ? '' : `<select id="val-sort" aria-label="Sort">${SORTS.map(([k, l]) => `<option value="${k}"${k === ui.valueSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${viewToggle()}`}
       <button id="val-edit" class="${ui.valueEdit ? 'pri' : ''}">${ui.valueEdit ? 'Done' : 'Enter values'}</button></span></div>
     <div class="stats">
-      <div class="stat"><b>${money(cost)}</b><span>total cost</span></div>
-      <div class="stat"><b>${money(worth)}</b><span>estimated value</span></div>
-      <div class="stat ${worth - costValued >= 0 ? 'good' : 'hot'}"><b>${signed(worth - costValued)}</b><span>value − cost of valued sets</span></div>
+      <div class="stat"><b>${moneyOf(cost)}</b><span>total cost</span></div>
+      <div class="stat"><b>${moneyOf(worth)}</b><span>estimated value</span></div>
+      <div class="stat ${isNeg(diff) ? 'hot' : 'good'}"><b>${signedOf(diff)}</b><span>value − cost of valued sets</span></div>
       <div class="stat"><b>${valued.length}/${rows.length}</b><span>sets valued</span></div>
     </div>
     <p class="note">${priceStatusNote()}</p>
@@ -36,15 +38,15 @@ export function valuePage() {
       <span class="unit"><input data-mv="${esc(id)}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(numInput(s.manualValue))}" placeholder="${e && !e.manual ? Math.round(e.value) : curSign()}"></span>
     </div>`).join('')}</div>`
     : collection(rows.map(r => [r.id, r.s]), {
-        meta: (s, id) => { const r = by.get(id); return ['Cost ' + money(r.c), r.e ? (r.e.manual ? 'your valuation' : r.e.retail ? 'retail price' : 'market estimate') : 'no estimate']; },
-        right: id => { const { e, g } = by.get(id); return `<span class="money"><b>${e ? money(e.value) : '—'}</b>${e ? `<span class="${g >= 0 ? 'pos' : 'neg'}">${signed(g)}</span>` : ''}</span>`; } })}
+        meta: (s, id) => { const r = by.get(id); return ['Cost ' + moneyOf(r.c), r.e ? (r.e.manual ? 'your valuation' : r.e.retail ? 'retail price' : 'market estimate') : 'no estimate']; },
+        right: id => { const { e, g } = by.get(id); return `<span class="money"><b>${e ? money(e.value, e.cur) : '—'}</b>${e ? `<span class="${isNeg(g) ? 'neg' : 'pos'}">${signedOf(g)}</span>` : ''}</span>`; } })}
   </section>`;
 }
 
 export const on = {
   change(t) {
     if (t.id === 'val-sort') { ui.valueSort = t.value; render(); return true; }
-    if (t.dataset.mv) { const s = sets()[t.dataset.mv]; if (s) { s.manualValue = parseInput(t.value); store.changed(t.dataset.mv); } return true; }
+    if (t.dataset.mv) { const s = sets()[t.dataset.mv]; if (s) { setAmount(s, 'manualValue', parseInput(t.value)); store.changed(t.dataset.mv); } return true; }
     return false;
   },
   click(b) {
