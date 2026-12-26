@@ -248,3 +248,22 @@ label.chk { display: flex; gap: 10px; align-items: center; color: var(--ink); fo
 label.chk input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--r); }
 input:disabled, select:disabled { opacity: .75; background: var(--card); }
 #sold-year { width: auto; min-width: 140px; }
+
+/* ---------- sticky set title, footer, settings groups, required ---------- */
+.detail .head.sticky { position: sticky; top: var(--hh, 104px); z-index: 4; background: var(--bg); flex-wrap: nowrap;
+  margin: 0 -16px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); gap: 10px; }
+.detail .head.sticky .back { flex: none; flex-basis: auto; }
+.detail .head.sticky h1 { font-size: clamp(18px, 2.4vw, 24px); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.detail .head.sticky .tag { flex: none; }
+@media (max-width: 600px) { .detail .head.sticky .back span { display: none; } }
+footer { border-top: 4px solid var(--y); margin-top: 20px; padding: 16px 0 calc(20px + env(safe-area-inset-bottom)); font-size: 14px; color: var(--mute); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; justify-content: space-between; }
+footer b { color: var(--ink); font-weight: 500; }
+footer nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+footer a { color: var(--mute); }
+.lgroup { font-size: 15px; text-transform: none; color: var(--mute); margin: 18px 0 6px; font-weight: 500; }
+.req { color: var(--r); font-weight: 700; font-size: 12px; margin-left: 4px; }
+body { min-height: 100vh; display: flex; flex-direction: column; }
+main { flex: 1 0 auto; width: 100%; }
+footer nav a { padding: 0; border: 0; color: var(--mute); font-weight: 400; white-space: normal; }
+footer nav a:hover { color: var(--ink); }

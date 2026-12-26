@@ -297,6 +297,7 @@ function setsPage() {
 /* ================= set detail ================= */
 function pick(field, listKey, text, s) {
   const v = s[field] || '';
+  if (REQUIRED.includes(field) && !v) text += ' <span class="req">required</span>';
   const known = list(listKey).some(x => x.id === v);
   return `<label>${text}<select id="f-${field}" data-f="${field}"><option value="">—</option>
     ${list(listKey).map(x => `<option value="${esc(x.id)}"${x.id === v ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}
@@ -361,7 +362,7 @@ function setPage(id) {
         <div class="f2">${text('askingPrice', 'Asking price (€)', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(paidOf(s) + restCost))}" disabled></label></div>` : '';
 
   return `<section class="detail" data-set="${esc(id)}">
-    <div class="head"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← ${sold ? 'Sold' : 'My sets'}</a><h1>${esc(setTitle(s))}</h1>${statusTag(s.status)}</div>
+    <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${statusTag(s.status)}</div>
     <div class="cols">
       <div class="col">
         ${photoBox(s, 'ph big')}
@@ -496,8 +497,16 @@ function usage(listKey, id) {
   const f = store.LIST_FIELDS[listKey] || [];
   return Object.values(sets()).filter(s => f.some(k => s[k] === id)).length;
 }
-function settingsPage() {
-  return `<section class="settings">
+// How the editable lists are grouped in Settings.
+const LIST_GROUPS = [
+  ['Status', ['status', 'physical', 'condition']],
+  ['Box & instructions', ['box', 'instructions', 'paperCondition', 'stickers']],
+  ['Acquisition', ['acquisition']],
+  ['Storage', ['locations']],
+  ['Restoration', ['restoreTypes']],
+  ['Catalog', ['themes']],
+];
+function settingsPage() {  return `<section class="settings">
     <div class="head"><h1>Settings</h1></div>
     <h2>Dropbox</h2>
     <div class="card f1">
@@ -507,8 +516,8 @@ function settingsPage() {
     </div>
     <h2>Lists</h2>
     <p class="note">Rename, reorder, add or delete the choices used in your sets. Renaming updates every set automatically.</p>
-    ${store.LIST_DEFS.map(d => `<details class="card lst" id="lst-${d.key}"${openLists.has(d.key) ? ' open' : ''}>
-      <summary><b>${esc(d.label)}</b> <span class="meta">${list(d.key).length} items</span></summary>
+    ${LIST_GROUPS.map(([g, keys]) => `<h3 class="lgroup">${g}</h3>${store.LIST_DEFS.filter(d => keys.includes(d.key)).map(d => `<details class="card lst" id="lst-${d.key}"${openLists.has(d.key) ? ' open' : ''}>
+      <summary><b>${esc(d.label)}</b> <span class="meta">${list(d.key).length} ${list(d.key).length === 1 ? 'item' : 'items'}</span></summary>
       ${list(d.key).map((x, i, a) => `<div class="li">
         ${d.colors ? `<input type="color" id="c-${d.key}-${esc(x.id)}" data-li-color="${d.key}" data-id="${esc(x.id)}" value="${esc(x.color || '#7a7d86')}" aria-label="Colour of ${esc(x.label)}">` : ''}
         <input id="n-${d.key}-${esc(x.id)}" data-li-name="${d.key}" data-id="${esc(x.id)}" value="${esc(x.label)}" aria-label="Name">
@@ -516,7 +525,7 @@ function settingsPage() {
         <button id="d-${d.key}-${esc(x.id)}" data-li-move="${d.key}" data-id="${esc(x.id)}" data-d="1" aria-label="Move down"${i < a.length - 1 ? '' : ' disabled'}>↓</button>
         <button class="x" data-li-del="${d.key}" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.label)}">✕</button></div>`).join('') || '<p class="note">No items yet.</p>'}
       <form class="li add" data-li-add="${d.key}"><input id="a-${d.key}" placeholder="New item" aria-label="New item for ${esc(d.label)}"><button class="pri">Add</button></form>
-    </details>`).join('')}
+    </details>`).join('')}`).join('')}
     <h2>About</h2>
     <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)} · <a href="#/about">Release notes and licence</a></p>
   </section>`;
@@ -554,13 +563,14 @@ async function loadAccount() {
 }
 
 /* ================= dialog ================= */
-function ask({ title, body, ok = 'OK', danger = false }) {
+function ask({ title, body, ok = 'OK', danger = false, onOpen }) {
   return new Promise(res => {
     const d = $('#dlg');
     d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row2 end"><button type="button" id="dlg-cancel">Cancel</button><button value="ok" class="pri${danger ? ' danger-btn' : ''}">${esc(ok)}</button></div></form>`;
     d.onclose = () => res(d.returnValue === 'ok' ? d : null);
     d.returnValue = ''; d.showModal();
     $('#dlg-cancel').onclick = () => d.close('cancel');
+    onOpen?.(d);
   });
 }
 
@@ -593,9 +603,38 @@ async function changeStatus(id, s, sel) {
   if (v === SOLD) toast('Moved to Sold');
 }
 /* ================= actions ================= */
-function addSet() {
+// Fields that must be chosen when a set is created.
+const REQUIRED = ['status', 'location', 'acquisition'];
+async function askNewSet(title) {
+  const opts = (k, skip = []) => list(k).filter(x => !skip.includes(x.id)).map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('');
+  const d = await ask({ title, ok: 'Add set',
+    body: `<p class="note">Choose these before adding the set.</p>
+      <label>Collection status<select id="ns-status" required><option value="">Choose…</option>${opts('status', [SOLD])}</select></label>
+      <label>Storage location<select id="ns-loc" required><option value="">Choose…</option>${opts('locations')}<option value="__new">+ New location…</option></select></label>
+      <label id="ns-newloc-l" hidden>Name of the new location<input id="ns-newloc" placeholder="e.g. Shelf A"></label>
+      <label>How acquired<select id="ns-acq" required><option value="">Choose…</option>${opts('acquisition')}</select></label>`,
+    onOpen: d => {
+      const sel = $('#ns-loc', d), lab = $('#ns-newloc-l', d), inp = $('#ns-newloc', d);
+      const sync = () => { const on = sel.value === '__new'; lab.hidden = !on; inp.required = on; if (on) inp.focus(); };
+      sel.onchange = sync;
+      if (!list('locations').length) { sel.value = '__new'; sync(); }
+      $('#ns-status', d).focus();
+    } });
+  if (!d) return null;
+  let loc = $('#ns-loc', d).value;
+  if (loc === '__new') {
+    const label = $('#ns-newloc', d).value.trim();
+    loc = newId(label);
+    state.data.lists.locations.push({ id: loc, label }); state.data.listsUpdated = Date.now();
+  }
+  const s = { status: $('#ns-status', d).value, location: loc, acquisition: $('#ns-acq', d).value, missing: [], restorations: [], created: Date.now() };
+  if (s.status === SEALED) Object.assign(s, { box: 'yes', instructions: 'yes', stickers: 'unapplied' });
+  return s;
+}
+async function addSet() {
+  const base = await askNewSet('Add a set manually'); if (!base) return;
   const id = uid();
-  sets()[id] = { number: '', name: '', status: 'to-check', missing: [], restorations: [], created: Date.now() };
+  sets()[id] = { number: '', name: '', ...base };
   store.changed(id);
   location.hash = '#/set/' + id;
   setTimeout(() => $('#f-number')?.focus(), 30);
@@ -659,8 +698,9 @@ view.addEventListener('click', async e => {
     const row = cat.catalog()?.byNum.get(b.dataset.cat); if (!row) return;
     const linkTo = route().arg;
     if (linkTo && sets()[linkTo]) { applyCatalog(sets()[linkTo], row, false); store.changed(linkTo); location.hash = '#/set/' + encodeURIComponent(linkTo); toast('Linked to ' + row[0]); return; }
+    const base = await askNewSet(`Add ${row[0]} ${row[1]}`); if (!base) return;
     const nid = uid();
-    sets()[nid] = { status: 'to-check', missing: [], restorations: [], created: Date.now() };
+    sets()[nid] = base;
     applyCatalog(sets()[nid], row, true);
     store.changed(nid); catQuery = '';
     location.hash = '#/set/' + encodeURIComponent(nid); toast('Added ' + row[0] + ' ' + row[1]);
@@ -758,6 +798,18 @@ view.addEventListener('submit', e => {
   }
 });
 
+/* ================= footer and header height ================= */
+function renderFooter() {
+  $('#foot').innerHTML = `<div class="wrap">
+    <span><b>${esc(CONFIG.appName)}</b> · version ${esc(CONFIG.version)}</span>
+    <nav aria-label="Footer"><a href="#/about">About</a><a href="#/about">MIT licence</a>
+    <a href="${esc(CONFIG.repoUrl)}" target="_blank" rel="noopener">Source on GitHub</a>
+    <a href="https://rebrickable.com" target="_blank" rel="noopener">Catalog by Rebrickable</a></nav>
+    <span class="meta">Your data stays in your Dropbox.</span></div>`;
+}
+// Sticky elements below the header need its height (it changes with the window width).
+const header = $('header');
+new ResizeObserver(() => document.documentElement.style.setProperty('--hh', header.offsetHeight + 'px')).observe(header);
 /* ================= start ================= */
 store.subscribe(kind => {
   if (kind === 'sync') renderSync();
@@ -771,7 +823,7 @@ addEventListener('online', () => dbx.isLinked() && (state.dirty ? store.flush() 
 (async () => {
   try { if (await dbx.handleRedirect()) toast('Dropbox linked'); } catch (e) { connectError = e.message; }
   store.restoreLocal();
-  render(); renderSync();
+  renderFooter(); render(); renderSync();
   if (dbx.isLinked()) store.load();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
