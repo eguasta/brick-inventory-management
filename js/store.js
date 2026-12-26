@@ -1,7 +1,13 @@
-// Inventory data: one JSON file on Dropbox (/inventory.json), photos in /photos/.
+// Inventory data: one JSON file on Dropbox (/inventory.json), photos in /photos/, weekly copies in /backups/.
 // Keeps a local copy for fast start and offline viewing, saves automatically,
 // and merges changes made on another device at the same time.
+// The file format is described in README.md ("Data format"); SCHEMA is its version.
 import * as dbx from './dropbox.js';
+import { numOrNull } from './util.js';
+
+export const SCHEMA = 4;
+const DAY = 864e5;
+const KEEP_DELETED = 90 * DAY;     // deletions are remembered this long, so other devices can apply them
 
 export const FILE = '/inventory.json';
 const CACHE_KEY = 'bim.data';
@@ -69,7 +75,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 const fresh = () => ({
-  app: 'brick-inventory-management', schema: 3,
+  app: 'brick-inventory-management', schema: SCHEMA,
   lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, notes: {}, wishlist: {}, deleted: {},
   settings: structuredClone(DEFAULT_SETTINGS), settingsUpdated: 0,
 });
@@ -95,12 +101,39 @@ function normalize(d) {
   return migrate(out);
 }
 
-// Upgrades data saved by older versions (schema 1 -> 2 -> 3).
-// Schema 3 only adds new parts (costs, wishlist, settings), filled in by normalize().
+// Upgrades data saved by older versions (schema 1 -> 2 -> 3 -> 4), then tidies it.
+// Schema 3 only added new parts (costs, wishlist, settings), filled in by normalize().
 function migrate(d) {
-  if ((d.schema || 1) < 2) migrate2(d);
-  d.schema = 3;
+  const from = d.schema || 1;
+  if (from < 2) migrate2(d);
+  if (from < 4) migrate4(d);
+  d.schema = SCHEMA;
+  pruneDeleted(d);
   return d;
+}
+// Schema 4: amounts and counts are stored as numbers (null when empty) instead of text.
+const SET_NUMBERS = ['price', 'salePrice', 'askingPrice', 'manualValue', 'pieces'];
+const WISH_NUMBERS = ['offer', 'maxPrice'];
+function migrate4(d) {
+  for (const s of Object.values(d.sets)) {
+    for (const k of SET_NUMBERS) if (k in s) s[k] = numOrNull(s[k]);
+    if (s.year !== undefined && s.year !== null) s.year = String(s.year);
+    for (const p of s.missing || []) { p.need = numOrNull(p.need) ?? 1; p.have = numOrNull(p.have) ?? 0; }
+    for (const r of s.restorations || []) r.cost = numOrNull(r.cost);
+    for (const c of s.costs || []) c.amount = numOrNull(c.amount) ?? 0;
+    if (s.fromWish) for (const k of WISH_NUMBERS) s.fromWish[k] = numOrNull(s.fromWish[k]);
+  }
+  for (const w of Object.values(d.wishlist)) {
+    for (const k of WISH_NUMBERS) if (k in w) w[k] = numOrNull(w[k]);
+    if ('pieces' in w) w.pieces = numOrNull(w.pieces);
+  }
+}
+// Fields of a set or wishlist item that hold numbers (the screens store them with numOrNull).
+export const NUMBER_FIELDS = new Set([...SET_NUMBERS, ...WISH_NUMBERS]);
+// Forgets deletions older than KEEP_DELETED.
+function pruneDeleted(d) {
+  const limit = Date.now() - KEEP_DELETED;
+  for (const [id, t] of Object.entries(d.deleted)) if (!(t > limit)) delete d.deleted[id];
 }
 function migrate2(d) {
   const st = d.lists.status;
@@ -208,13 +241,58 @@ export function changed(id) {
 export function listsChanged() { state.data.listsUpdated = Date.now(); changed(); }
 export function settingsChanged() { state.data.settingsUpdated = Date.now(); changed(); }
 
-/* ---------- market prices: /prices.json, written every night by the price updater ---------- */
+/* ---------- backups ---------- */
+// A copy of the data as a file, for "Download backup" in Settings.
+export const backupJSON = () => JSON.stringify({ ...state.data, backupOf: 'inventory.json', backupAt: new Date().toISOString() }, null, 1);
+
+// Checks a backup file and says what it holds; throws if it is not one.
+export function readBackup(text) {
+  let d;
+  try { d = JSON.parse(text); } catch { throw new Error('This file is not valid JSON.'); }
+  if (!d || typeof d !== 'object' || d.app !== 'brick-inventory-management' || typeof d.sets !== 'object')
+    throw new Error('This file is not a Brick Inventory backup.');
+  const data = normalize(d);
+  delete data.backupOf; delete data.backupAt;
+  return { data, sets: Object.keys(data.sets).length, wishlist: Object.keys(data.wishlist).length, notes: Object.keys(data.notes).length, at: d.backupAt || '' };
+}
+
+// Replaces the data with a backup. Everything in the backup is marked as changed now, and what is
+// not in the backup is marked as deleted, so the backup also wins when merged with other devices.
+export function restoreBackup(data) {
+  const now = Date.now(), current = state.data;
+  for (const kind of ['sets', 'notes', 'wishlist']) {
+    for (const id of Object.keys(current[kind] || {})) if (!data[kind][id]) data.deleted[id] = now;
+    for (const [id, item] of Object.entries(data[kind])) { item.updated = now; delete data.deleted[id]; }
+  }
+  data.listsUpdated = now; data.settingsUpdated = now;
+  state.data = data;
+  state.dirty = true; keepLocal(); setSync('pending'); emit('data'); schedule(300);
+}
+
+// Once a week, the first save also stores a dated copy in /backups/ on Dropbox; the last 12 are kept.
+const BACKUP_DIR = '/backups', BACKUP_KEEP = 12, BACKUP_EVERY = 7 * DAY, BACKUP_KEY = 'bim.lastBackup';
+async function weeklyBackup(body) {
+  let last = 0;
+  try { last = +localStorage.getItem(BACKUP_KEY) || 0; } catch {}
+  if (Date.now() - last < BACKUP_EVERY) return;
+  try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch {}
+  const d = new Date(), name = `inventory-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+  try {
+    await dbx.upload(`${BACKUP_DIR}/${name}`, new Blob([body], { type: 'application/json' }), null);
+  } catch (e) { if (e.code !== 'conflict') { console.warn('Weekly backup failed:', e.message); return; } }   // conflict: already made today
+  try {
+    const files = (await dbx.list(BACKUP_DIR)).filter(f => /^inventory-\d{4}-\d\d-\d\d\.json$/.test(f.name)).sort((a, b) => b.name.localeCompare(a.name));
+    for (const f of files.slice(BACKUP_KEEP)) await dbx.remove(f.path);
+  } catch (e) { console.warn('Could not tidy old backups:', e.message); }
+}
+
+/* ---------- market prices: /prices.json, written every week by the price updater ---------- */
 export const PRICES_FILE = '/prices.json';
 const PRICES_KEY = 'bim.prices';
 export const prices = { data: null, checked: 0 };
 try { prices.data = JSON.parse(localStorage.getItem(PRICES_KEY)) || null; } catch {}
 
-// Reads prices.json at most every 30 minutes (it changes once a night).
+// Reads prices.json at most every 30 minutes (it changes once a week).
 export async function loadPrices(force = false) {
   if (!dbx.isLinked() || (!force && Date.now() - prices.checked < 30 * 60e3)) return;
   prices.checked = Date.now();
@@ -242,6 +320,7 @@ export async function flush() {
         state.rev = u.rev; state.modified = u.modified;
         if (JSON.stringify(state.data, null, 1) === body) state.dirty = false;
         keepLocal();
+        weeklyBackup(body);
         break;
       } catch (e) {
         if (e.code !== 'conflict') throw e;

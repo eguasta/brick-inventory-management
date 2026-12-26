@@ -1,9 +1,9 @@
 // Costs and valuation of a set.
-// Market prices come from /prices.json on Dropbox (written every night by the price updater,
+// Market prices come from /prices.json on Dropbox (written every week by the price updater,
 // from the BrickLink price guide and Brickset retail prices). The valuation rules can be tuned in Settings.
 
 const n = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(x) ? 0 : x; };
-const UNPAID = ['gift', 'inherited', 'found'];
+export const UNPAID = ['gift', 'inherited', 'found'];   // acquisitions without a purchase price
 
 // BrickLink number of a set: the catalog number, or "<number>-1" for sets added by hand.
 export function blNumber(s) {

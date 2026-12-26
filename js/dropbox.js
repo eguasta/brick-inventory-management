@@ -158,6 +158,15 @@ export async function upload(path, blob, rev) {
   return { rev: j.rev, modified: j.server_modified || null };
 }
 
+// Files in a folder of the app folder: [{ name, path }]. An empty list if the folder does not exist.
+export async function list(path) {
+  try {
+    const r = await call('https://api.dropboxapi.com/2/files/list_folder', { json: { path, limit: 2000 } });
+    const j = await r.json();
+    return (j.entries || []).filter(e => e['.tag'] === 'file').map(e => ({ name: e.name, path: e.path_display || e.path_lower }));
+  } catch (e) { if (notFound(e)) return []; throw e; }
+}
+
 export async function remove(path) {
   try { await call('https://api.dropboxapi.com/2/files/delete_v2', { json: { path } }); }
   catch (e) { if (!notFound(e)) throw e; }

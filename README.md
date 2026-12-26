@@ -44,6 +44,8 @@ App: <https://eguasta.github.io/brick-inventory-management/>
 - Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
 - Automatic saving to Dropbox, merging changes made on two devices at the same time
+- Backups: download or restore a backup in Settings, plus a weekly dated copy in Dropbox (`/backups`, last 12 kept)
+- History of movements for every set: entry, status changes, moves between storage locations, sale
 - Opens offline with the last synced copy
 
 ## Setup
@@ -88,14 +90,21 @@ With the GitHub CLI: `gh secret set BRICKLINK_CONSUMER_KEY` (and so on) asks for
 ```
 index.html                  page shell
 styles.css                  styles
-js/app.js                   screens and interactions
-js/store.js                 data model, saving, merging, photos, prices file
+js/app.js                   entry point: routes, drawing the page, header, footer, events, start-up
+js/pages/*.js               one file per screen (home, sets, set, add, wishlist, parts, restorations,
+                            locations, sold, value, analytics, settings, about, connect); each exports
+                            its render function and its event handlers (`on`)
+js/ui/core.js               page area, routes, screen memory, messages and dialogs
+js/ui/widgets.js            shared pieces: set lists and grids, pictures, links, form fields, bar charts
+js/model.js                 collection rules: statuses, copies, costs, catalog details, history
+js/store.js                 data file: schema and migrations, saving, merging, backups, photos, prices file
 js/value.js                 costs and valuation
+js/util.js                  formatting helpers (money, dates, numbers)
 js/look.js                  themes, fonts, light/dark
 js/catalog.js               set catalog search
 js/dropbox.js               Dropbox login (OAuth PKCE) and file API
 js/config.js                app key and version
-js/about.js                 release notes and licence
+js/releases.js              release notes and licence
 CHANGELOG.md                release notes (same as the About page)
 catalog/sets.json           set catalog (built by .github/workflows/catalog.yml)
 scripts/build_catalog.py    builds the catalog from Rebrickable
@@ -106,12 +115,21 @@ manifest.webmanifest        install on home screen
 
 ## Data format
 
-`inventory.json` (schema 3):
+Files in the app folder of your Dropbox:
+
+| File | Written by | Content |
+|---|---|---|
+| `inventory.json` | the app | all your data (below) |
+| `photos/` | the app | your set photos |
+| `backups/inventory-YYYY-MM-DD.json` | the app, once a week | dated copies of `inventory.json`; the last 12 are kept |
+| `prices.json` | the price updater | market and retail prices (below) |
+
+`inventory.json` (schema 4). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
 
 ```json
 {
   "app": "brick-inventory-management",
-  "schema": 3,
+  "schema": 4,
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
   "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
@@ -119,22 +137,36 @@ manifest.webmanifest        install on home screen
   "settingsUpdated": 0,
   "sets": {
     "<id>": {
-      "number": "6080", "catalogNum": "6080-1", "name": "King's Castle", "year": "1984", "theme": "castle",
-      "pieces": 767, "status": "incomplete", "physical": "built", "condition": "good", "stickers": "applied",
-      "box": "yes", "boxCond": "good", "instructions": "yes", "instrCond": "mint", "location": "<location id>",
-      "acquisition": "bought", "price": "120", "acquiredFrom": "Flea market", "acquiredDate": "2024-05-01",
-      "manualValue": "", "notes": "", "photo": "/photos/<id>-<time>.jpg",
+      "number": "6080", "catalogNum": "6080-1", "name": "King's Castle", "year": "1984",
+      "theme": "<theme id>", "subtheme": "Black Falcons", "pieces": 767, "img": "https://cdn.rebrickable.com/…",
+      "photo": "/photos/<id>-<time>.jpg",
+      "status": "incomplete", "location": "<location id>",
+      "physical": "built", "condition": "good", "stickers": "applied",
+      "box": "yes", "boxCond": "good", "instructions": "yes", "instrCond": "mint", "notes": "",
+      "acquisition": "bought", "price": 120, "acquiredFrom": "Flea market", "acquiredDate": "2024-05-01",
+      "manualValue": null, "askingPrice": null,
+      "salePrice": null, "saleDate": "", "soldTo": "",
+      "fromWish": { "added": "2024-04-01", "cond": "U", "maxPrice": 130, "offer": 120 },
       "missing": [{ "id": "…", "code": "3001", "color": "Red", "desc": "Brick 2x4", "need": 2, "have": 0 }],
-      "restorations": [{ "id": "…", "type": "cleaning", "date": "2026-12-26", "cost": 5, "note": "" }],
+      "restorations": [{ "id": "…", "type": "cleaning", "date": "2026-12-26", "cost": 5, "note": "", "at": 0 }],
       "costs": [{ "id": "…", "type": "shipping", "amount": 12, "date": "2026-12-01", "note": "" }],
+      "history": [{ "id": "…", "date": "2024-05-01", "at": 0, "type": "in", "from": "", "to": "", "note": "Bought" }],
       "created": 0, "updated": 0
     }
   },
-  "wishlist": { "<id>": { "catalogNum": "6086-1", "name": "…", "cond": "U", "offer": "180", "maxPrice": "", "seller": "" } },
+  "wishlist": { "<id>": { "catalogNum": "6086-1", "number": "6086", "name": "…", "year": "1992", "theme": "Castle",
+                          "pieces": 588, "img": "…", "cond": "U", "offer": 180, "maxPrice": null, "seller": "", "note": "",
+                          "created": 0, "updated": 0 } },
   "notes": { "<id>": { "text": "…", "done": false, "created": 0, "updated": 0 } },
   "deleted": { "<id>": 0 }
 }
 ```
+
+- `history` types: `in` (entered the collection), `status` (from → to status id), `move` (from → to location id), `out` (sold).
+- `fromWish` is kept when a wishlist item is bought, so the wishlist can show what was bought from it.
+- `deleted` records when an item was deleted, so other devices delete it too when merging; records older than 90 days are removed.
+- Merging two versions: for each set, note and wishlist item the newest `updated` wins; `lists` and `settings` go with the newest `listsUpdated` / `settingsUpdated`.
+- Older files (schema 1–3) are upgraded when read: amounts typed as text become numbers.
 
 `prices.json` (written by the price updater, read-only for the app):
 

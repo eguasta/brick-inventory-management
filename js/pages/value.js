@@ -1,0 +1,54 @@
+// Value: what the collection cost and what it is worth; "Enter values" to type your own valuations.
+import * as store from '../store.js';
+import { esc, numOrNull, money, signed } from '../util.js';
+import { sets, labelOf, owned, totalCostOf, estimateOf, byNumber, copyLabel } from '../model.js';
+import { ui, render } from '../ui/core.js';
+import { photoBox, setLinks, viewToggle, collection, priceStatusNote } from '../ui/widgets.js';
+
+const SORTS = [['value', 'Highest value'], ['gain', 'Biggest gain'], ['loss', 'Biggest loss'], ['cost', 'Highest cost'], ['number', 'Set number']];
+const sorters = { value: (a, b) => b.v - a.v, gain: (a, b) => b.g - a.g, loss: (a, b) => a.g - b.g, cost: (a, b) => b.c - a.c, number: (a, b) => byNumber(a.s, b.s) };
+
+export function valuePage() {
+  const rows = owned().map(([id, s]) => { const e = estimateOf(s), c = totalCostOf(s); return { id, s, e, c, v: e?.value || 0, g: e ? e.value - c : 0 }; });
+  const valued = rows.filter(r => r.e);
+  const cost = rows.reduce((a, r) => a + r.c, 0), worth = valued.reduce((a, r) => a + r.v, 0);
+  const costValued = valued.reduce((a, r) => a + r.c, 0);
+  // While entering values the order stays by set number, so rows do not jump around.
+  rows.sort(ui.valueEdit ? (a, b) => byNumber(a.s, b.s) : (a, b) => (!!b.e - !!a.e) || sorters[ui.valueSort](a, b));
+  const by = new Map(rows.map(r => [r.id, r]));
+  return `<section>
+    <div class="head"><h1>Value</h1><span class="row2">
+      ${ui.valueEdit ? '' : `<select id="val-sort" aria-label="Sort">${SORTS.map(([k, l]) => `<option value="${k}"${k === ui.valueSort ? ' selected' : ''}>${l}</option>`).join('')}</select>${viewToggle()}`}
+      <button id="val-edit" class="${ui.valueEdit ? 'pri' : ''}">${ui.valueEdit ? 'Done' : 'Enter values'}</button></span></div>
+    <div class="stats">
+      <div class="stat"><b>${money(cost)}</b><span>total cost</span></div>
+      <div class="stat"><b>${money(worth)}</b><span>estimated value</span></div>
+      <div class="stat ${worth - costValued >= 0 ? 'good' : 'hot'}"><b>${signed(worth - costValued)}</b><span>value − cost of valued sets</span></div>
+      <div class="stat"><b>${valued.length}/${rows.length}</b><span>sets valued</span></div>
+    </div>
+    <p class="note">${priceStatusNote()}</p>
+    ${!rows.length ? '<p class="empty">No sets in the collection yet.</p>'
+    : ui.valueEdit ? `<p class="note">Open BrickLink for each set, look at the price guide (last 6 months sales or current offers) and type your value. Leave empty to use the automatic estimate. Values are saved as you go.</p>
+    <div class="setlist mvlist">${rows.map(({ id, s, e }) => `<div class="mvrow">
+      ${photoBox(s, 'thumb')}
+      <span class="mvt"><b>${esc(s.number || '')} ${esc(s.name || '')}</b><small>${esc([labelOf('status', s.status), copyLabel(id, s)].filter(Boolean).join(' · '))}</small></span>
+      ${setLinks(s) || '<span></span>'}
+      <span class="unit"><input data-mv="${esc(id)}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(s.manualValue ?? '')}" placeholder="${e && !e.manual ? Math.round(e.value) : '€'}"></span>
+    </div>`).join('')}</div>`
+    : collection(rows.map(r => [r.id, r.s]), {
+        meta: (s, id) => { const r = by.get(id); return ['Cost ' + money(r.c), r.e ? (r.e.manual ? 'your valuation' : r.e.retail ? 'retail price' : 'market estimate') : 'no estimate']; },
+        right: id => { const { e, g } = by.get(id); return `<span class="money"><b>${e ? money(e.value) : '—'}</b>${e ? `<span class="${g >= 0 ? 'pos' : 'neg'}">${signed(g)}</span>` : ''}</span>`; } })}
+  </section>`;
+}
+
+export const on = {
+  change(t) {
+    if (t.id === 'val-sort') { ui.valueSort = t.value; render(); return true; }
+    if (t.dataset.mv) { const s = sets()[t.dataset.mv]; if (s) { s.manualValue = numOrNull(t.value); store.changed(t.dataset.mv); } return true; }
+    return false;
+  },
+  click(b) {
+    if (b.id !== 'val-edit') return false;
+    ui.valueEdit = !ui.valueEdit; render(); return true;
+  },
+};

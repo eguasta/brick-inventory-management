@@ -26,6 +26,11 @@ Released versions are also on the [GitHub releases](https://github.com/eguasta/b
   storage locations and the sale, with dates you can correct
 - Market prices are updated once a week (Mondays) instead of every night
 - Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)
+- Backups: "Download backup" and "Restore from backup" in Settings; once a week a dated copy is also saved
+  in `/backups` on Dropbox (the last 12 are kept)
+- Data file version 4: amounts and counts are stored as numbers (older files are upgraded automatically);
+  deletion records older than 90 days are removed; every field is documented in the README
+- Code reorganised into one module per screen (`js/pages/`), to keep the app easy to extend (no visible change)
 
 ## 0.5.0 — 26 Dec 2026
 
