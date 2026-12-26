@@ -31,7 +31,7 @@ export function valuePage() {
     : ui.valueEdit ? `<p class="note">Open BrickLink for each set, look at the price guide (last 6 months sales or current offers) and type your value. Leave empty to use the automatic estimate. Values are saved as you go.</p>
     <div class="setlist mvlist">${rows.map(({ id, s, e }) => `<div class="mvrow">
       ${photoBox(s, 'thumb')}
-      <span class="mvt"><b>${esc(s.number || '')} ${esc(s.name || '')}</b><small>${esc([labelOf('status', s.status), copyLabel(id, s)].filter(Boolean).join(' · '))}</small></span>
+      <span class="mvt"><b>${esc(s.number || '')} ${esc(s.name || '')}</b><small>${esc([s.invId, labelOf('status', s.status), copyLabel(id, s)].filter(Boolean).join(' · '))}</small></span>
       ${setLinks(s) || '<span></span>'}
       <span class="unit"><input data-mv="${esc(id)}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(s.manualValue ?? '')}" placeholder="${e && !e.manual ? Math.round(e.value) : '€'}"></span>
     </div>`).join('')}</div>`

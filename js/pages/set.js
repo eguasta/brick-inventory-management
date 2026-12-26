@@ -201,6 +201,7 @@ export function setPage(id) {
       </div>
       <div class="col">
         <h2>Set</h2>
+        <div class="f2">${fixed('Inventory id', s.invId || '—')}<span class="note">Given when the copy was added; it never changes, also when sold.</span></div>
         <p class="catinfo">${s.catalogNum
           ? `Catalog: <a href="https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/" target="_blank" rel="noopener">${esc(s.catalogNum)} on Rebrickable</a>${s.subtheme ? ` · Subtheme: ${esc(s.subtheme)}` : ''}`
           : 'Not linked to the catalog.'}
@@ -233,7 +234,7 @@ export function setPage(id) {
 
   return `<section class="detail" data-set="${esc(id)}">
     <div class="sticktop">
-      <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${copyLabel(id, s) ? `<span class="tag soft">${esc(copyLabel(id, s))}</span>` : ''}${statusTag(s.status)}</div>
+      <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${s.invId ? `<span class="tag soft invid" title="Inventory id: never changes">${esc(s.invId)}</span>` : ''}${copyLabel(id, s) ? `<span class="tag soft">${esc(copyLabel(id, s))}</span>` : ''}${statusTag(s.status)}</div>
       <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === ui.setTab.tab}">${l}${k === 'work' && m ? ` <span class="badge">${m}</span>` : ''}</button>`).join('')}</div>
     </div>
     <div class="sumcard">

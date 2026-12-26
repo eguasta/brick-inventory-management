@@ -59,7 +59,7 @@ export const viewToggle = () => `<span class="seg" role="group" aria-label="View
 // o.right(id, s): html on the right / bottom, o.links: BrickLink and Brickset links, o.copies: false hides "Copy 1 of 2".
 export function collection(items, o = {}) {
   const href = o.href || (id => '#/set/' + encodeURIComponent(id));
-  const meta = (id, s) => [...(o.meta ? o.meta(s, id) : [labelOf('themes', s.theme), s.year, labelOf('locations', s.location)]), o.copies === false ? '' : copyLabel(id, s)].filter(Boolean).map(esc).join(' · ');
+  const meta = (id, s) => [s.invId, ...(o.meta ? o.meta(s, id) : [labelOf('themes', s.theme), s.year, labelOf('locations', s.location)]), o.copies === false ? '' : copyLabel(id, s)].filter(Boolean).map(esc).join(' · ');
   const right = o.right || ((id, s) => statusTag(s.status));
   const sub = o.links ? (id, s) => (o.sub ? o.sub(id, s) : '') + setLinks(s, true) : o.sub || (() => '');
   if (ui.setsView === 'grid') return `<div class="grid">${items.map(([id, s]) => `<a class="card set" href="${href(id, s)}">
@@ -72,7 +72,7 @@ export function collection(items, o = {}) {
 }
 // One compact row (home page).
 export const setRow = (id, s) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
-  <span><b>${esc(setTitle(s))}</b><span class="meta">${[labelOf('themes', s.theme), s.year].filter(Boolean).map(esc).join(' · ')}</span></span>
+  <span><b>${esc(setTitle(s))}</b><span class="meta">${[s.invId, labelOf('themes', s.theme), s.year].filter(Boolean).map(esc).join(' · ')}</span></span>
   ${statusTag(s.status)}</a>`;
 
 /* ---- form fields bound to a set (data-f = field name; saved by the set page) ---- */

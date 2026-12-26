@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.6.0**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.7.0**. Release notes in [CHANGELOG.md](CHANGELOG.md).
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
@@ -39,6 +39,7 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - Analytics (beta): collection, money and wishlist figures and simple charts
 - Wishlist: compare the price you are offered with the market; "Bought it" moves a set into the collection
   and keeps a history of what was bought from the wishlist
+- Inventory id for every copy (SET-000001, …): never changes with the status and is never reused
 - Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
 - List or grid view in every section
 - For sale and Sold: asking price, sale price, profit
@@ -126,19 +127,21 @@ Files in the app folder of your Dropbox:
 | `backups/inventory-YYYY-MM-DD.json` | the app, once a week | dated copies of `inventory.json`; the last 12 are kept |
 | `prices.json` | the price updater | market and retail prices (below) |
 
-`inventory.json` (schema 4). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
+`inventory.json` (schema 5). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
 
 ```json
 {
   "app": "brick-inventory-management",
-  "schema": 4,
+  "schema": 5,
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
   "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
                 "look": { "theme": "classic", "accent": "", "font": "rubik", "size": "normal", "mode": "auto" } },
   "settingsUpdated": 0,
+  "nextInvNo": 42,
   "sets": {
     "<id>": {
+      "invId": "SET-000001",
       "number": "6080", "catalogNum": "6080-1", "name": "King's Castle", "year": "1984",
       "theme": "<theme id>", "subtheme": "Black Falcons", "pieces": 767, "img": "https://cdn.rebrickable.com/…",
       "photo": "/photos/<id>-<time>.jpg",
@@ -164,11 +167,14 @@ Files in the app folder of your Dropbox:
 }
 ```
 
+- `invId` is the inventory id of the copy, given once from the `nextInvNo` counter (which only grows): it never
+  changes and is never reused. The `<id>` key is the internal id used to link devices and photos.
 - `history` types: `in` (entered the collection), `status` (from → to status id), `move` (from → to location id), `out` (sold).
 - `fromWish` is kept when a wishlist item is bought, so the wishlist can show what was bought from it.
 - `deleted` records when an item was deleted, so other devices delete it too when merging; records older than 90 days are removed.
 - Merging two versions: for each set, note and wishlist item the newest `updated` wins; `lists` and `settings` go with the newest `listsUpdated` / `settingsUpdated`.
-- Older files (schema 1–3) are upgraded when read: amounts typed as text become numbers.
+- Older files are upgraded when read and saved again: schema 4 turned amounts typed as text into numbers,
+  schema 5 gave every set its inventory id (oldest first).
 
 `prices.json` (written by the price updater, read-only for the app):
 

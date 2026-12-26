@@ -5,7 +5,7 @@
 import * as dbx from './dropbox.js';
 import { numOrNull } from './util.js';
 
-export const SCHEMA = 4;
+export const SCHEMA = 5;
 const DAY = 864e5;
 const KEEP_DELETED = 90 * DAY;     // deletions are remembered this long, so other devices can apply them
 
@@ -76,7 +76,7 @@ export const DEFAULT_SETTINGS = {
 
 const fresh = () => ({
   app: 'brick-inventory-management', schema: SCHEMA,
-  lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, notes: {}, wishlist: {}, deleted: {},
+  lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, notes: {}, wishlist: {}, deleted: {}, nextInvNo: 1,
   settings: structuredClone(DEFAULT_SETTINGS), settingsUpdated: 0,
 });
 
@@ -101,15 +101,37 @@ function normalize(d) {
   return migrate(out);
 }
 
-// Upgrades data saved by older versions (schema 1 -> 2 -> 3 -> 4), then tidies it.
+// Upgrades data saved by older versions (schema 1 -> 2 -> 3 -> 4 -> 5), then tidies it.
 // Schema 3 only added new parts (costs, wishlist, settings), filled in by normalize().
+// Schema 5 added inventory ids (SET-000001), given by assignInvIds() to every set that has none.
 function migrate(d) {
   const from = d.schema || 1;
   if (from < 2) migrate2(d);
   if (from < 4) migrate4(d);
   d.schema = SCHEMA;
   pruneDeleted(d);
+  assignInvIds(d);
   return d;
+}
+
+/* ---------- inventory ids ---------- */
+// Every physical copy has an inventory id, SET-000001, SET-000002, …: given once, never changed
+// (whatever the status, also when sold) and never reused (nextInvNo only grows).
+export const invIdOf = n => 'SET-' + String(n).padStart(6, '0');
+export const invNo = id => { const m = /^SET-(\d{6,})$/.exec(id || ''); return m ? +m[1] : 0; };
+// Gives the next id to each set without one, oldest first. If two sets share an id (made offline on two
+// devices), the older keeps it and the newer gets a new one. bump: mark changed sets as updated.
+function assignInvIds(d, bump = false) {
+  const all = Object.entries(d.sets).sort((a, b) => (a[1].created || 0) - (b[1].created || 0) || a[0].localeCompare(b[0]));
+  let next = Math.max(+d.nextInvNo || 1, ...all.map(([, s]) => invNo(s.invId) + 1));
+  const seen = new Set(), todo = [];
+  for (const [, s] of all) {
+    if (invNo(s.invId) && !seen.has(s.invId)) seen.add(s.invId);
+    else todo.push(s);
+  }
+  for (const s of todo) { s.invId = invIdOf(next++); if (bump) s.updated = Date.now(); }
+  d.nextInvNo = next;
+  return todo.length;
 }
 // Schema 4: amounts and counts are stored as numbers (null when empty) instead of text.
 const SET_NUMBERS = ['price', 'salePrice', 'askingPrice', 'manualValue', 'pieces'];
@@ -163,6 +185,8 @@ export function merge(a, b) {
   }
   if ((a.listsUpdated || 0) > (b.listsUpdated || 0)) { out.lists = a.lists; out.listsUpdated = a.listsUpdated; }
   if ((a.settingsUpdated || 0) > (b.settingsUpdated || 0)) { out.settings = normalize(a).settings; out.settingsUpdated = a.settingsUpdated; }
+  out.nextInvNo = Math.max(+a.nextInvNo || 1, +b.nextInvNo || 1);
+  assignInvIds(out, true);
   return out;
 }
 
@@ -203,7 +227,8 @@ async function pull() {
   let parsed;
   try { parsed = JSON.parse(await f.blob.text()); }
   catch { throw new dbx.DbxError('corrupt', 'inventory.json on Dropbox is not valid JSON. Fix or remove it, then sync again.'); }
-  return { data: normalize(parsed), rev: f.rev, modified: f.modified };
+  // upgraded: the file was written by an older version; it is saved again in the new format.
+  return { data: normalize(parsed), rev: f.rev, modified: f.modified, upgraded: (parsed?.schema || 1) < SCHEMA };
 }
 
 export async function load() {
@@ -212,6 +237,7 @@ export async function load() {
     const r = await pull();
     if (!r.data) state.dirty = true;                       // first run: create the file
     else state.data = state.dirty ? merge(state.data, r.data) : r.data;
+    if (r.upgraded) state.dirty = true;
     state.rev = r.rev; state.modified = r.modified; state.loaded = true; keepLocal(); emit('data');
     if (state.dirty) schedule(300); else setSync('saved');
   } catch (e) { state.loaded = true; emit('data'); fail(e); }
@@ -236,6 +262,7 @@ function schedule(ms = 2000) { clearTimeout(timer); timer = setTimeout(flush, ms
 export function changed(id) {
   const item = id && (state.data.sets[id] || state.data.notes[id] || state.data.wishlist[id]);
   if (item) item.updated = Date.now();
+  assignInvIds(state.data);   // new sets get their inventory id here
   state.dirty = true; keepLocal(); setSync('pending'); emit('data'); schedule();
 }
 export function listsChanged() { state.data.listsUpdated = Date.now(); changed(); }
@@ -260,6 +287,7 @@ export function readBackup(text) {
 // not in the backup is marked as deleted, so the backup also wins when merged with other devices.
 export function restoreBackup(data) {
   const now = Date.now(), current = state.data;
+  data.nextInvNo = Math.max(+data.nextInvNo || 1, +current.nextInvNo || 1);   // ids given since the backup are not reused
   for (const kind of ['sets', 'notes', 'wishlist']) {
     for (const id of Object.keys(current[kind] || {})) if (!data[kind][id]) data.deleted[id] = now;
     for (const [id, item] of Object.entries(data[kind])) { item.updated = now; delete data.deleted[id]; }

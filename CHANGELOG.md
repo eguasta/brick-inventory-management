@@ -3,6 +3,18 @@
 All notable changes to Brick Inventory Management. The same notes appear on the app's **About** page.
 Released versions are also on the [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases) page.
 
+## 0.7.0 — 26 Dec 2026
+
+- Inventory id for every copy of a set: SET-000001, SET-000002, … It is given when the copy is added and never
+  changes (whatever the status, also when sold), and an id is never reused, also after a set is deleted.
+  Shown in every list, in the set header and in the Details tab; you can search by it.
+- Existing sets got their ids automatically, oldest first (in the order they were added to the app)
+- Data file version 5 (`invId` on each set, `nextInvNo` counter); older files are upgraded and saved again
+  in the new format. If two devices give the same id while offline, the newer set gets a new id when they sync.
+- Box condition is asked only when there is a box (or its front panel); instructions condition only for paper
+  instructions (not for none or digital)
+- Credits: author in the About page, footer and README
+
 ## 0.6.0 — 26 Dec 2026
 
 - Set page reorganised: a summary card (photo, status, storage location, cost, value, missing parts, links)

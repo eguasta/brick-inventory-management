@@ -18,7 +18,7 @@ export function setsPage() {
     (!f.location || (f.location === '__none' ? !s.location : s.location === f.location)) &&
     (!f.box || s.box === f.box) && (!f.instructions || s.instructions === f.instructions) &&
     (!f.theme || s.theme === f.theme) &&
-    (!q || [s.number, s.catalogNum, s.name, labelOf('themes', s.theme), s.subtheme, s.notes].join(' ').toLowerCase().includes(q))
+    (!q || [s.invId, s.number, s.catalogNum, s.name, labelOf('themes', s.theme), s.subtheme, s.notes].join(' ').toLowerCase().includes(q))
   ).sort((a, b) => byNumber(a[1], b[1]));
   const anyFilter = Object.values(f).some(Boolean);
   const missText = (id, s) => { const m = missingOf(s); return (s.missing || []).length ? `<span class="miss${m ? '' : ' ok'}">${m ? m + ' missing' : 'All parts found'}</span>` : ''; };
@@ -27,7 +27,7 @@ export function setsPage() {
     <div class="head"><h1>My sets <small>${rows.length}${rows.length !== all.length ? ' of ' + all.length : ''}${!anyFilter && distinct < all.length ? ` (${distinct} different)` : ''}</small></h1>
       <span class="row2">${viewToggle()}<a class="btn pri" href="#/add">+ Add a set</a></span></div>
     <div class="filters">
-      <input id="flt-q" type="search" data-flt="q" placeholder="Search number, name, theme, notes" value="${esc(f.q)}" aria-label="Search">
+      <input id="flt-q" type="search" data-flt="q" placeholder="Search SET-id, number, name, theme, notes" value="${esc(f.q)}" aria-label="Search">
       ${filterSelect('status', 'status', 'Any status')}${filterSelect('location', 'locations', 'Any location')}
       ${filterSelect('theme', 'themes', 'Any theme')}${filterSelect('box', 'box', 'Box: any')}${filterSelect('instructions', 'instructions', 'Instructions: any')}
       ${anyFilter ? '<button id="flt-clear">Clear filters</button>' : ''}

@@ -2,10 +2,12 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
-    version: 'Unreleased',
-    unreleased: true,
-    date: 'changes since 0.6.0',
+    version: '0.7.0',
+    date: '26 Dec 2026',
     notes: [
+      'Inventory id for every copy of a set: SET-000001, SET-000002, … It is given when the copy is added and never changes (whatever the status, also when sold), and an id is never reused, also after a set is deleted. Shown in every list, in the set header and in the Details tab; you can search by it',
+      'Existing sets got their ids automatically, oldest first (in the order they were added to the app)',
+      'Data file version 5 (invId on each set, nextInvNo counter); older files are upgraded and saved again in the new format. If two devices give the same id while offline, the newer set gets a new id when they sync',
       'Box condition is asked only when there is a box (or its front panel); instructions condition only for paper instructions (not for none or digital)',
       'Credits: author in the About page, footer and README',
     ],
