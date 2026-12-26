@@ -3,7 +3,7 @@ import { CONFIG } from '../config.js';
 import * as dbx from '../dropbox.js';
 import * as store from '../store.js';
 import { applyLook, THEMES, FONTS } from '../look.js';
-import { esc, newId, today, whenText, parseInput, numInput } from '../util.js';
+import { esc, newId, today, whenText, parseInput, numInput, CURRENCIES, currency } from '../util.js';
 import { state, sets, list, settings, pricesData } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
 import { REGIONS, pricesWhen } from '../ui/widgets.js';
@@ -69,12 +69,15 @@ export function settingsPage() {
         ${sel('look.size', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], 'Text size')}
         ${sel('look.mode', [['auto', 'Automatic (like the device)'], ['light', 'Light'], ['dark', 'Dark']], 'Light or dark')}
         ${sel('format.decimal', [[',', 'Comma: 1.234,50'], ['.', 'Point: 1,234.50']], 'Decimal separator')}
+        ${sel('format.currency', CURRENCIES.map(([c, l]) => [c, `${c} — ${l}`]), 'Currency')}
       </div>
-      <p class="note">The same look and number format are used on all your devices. Number fields accept only the chosen decimal separator.</p>
+      <p class="note">The same look and number format are used on all your devices. Number fields accept only the chosen decimal separator.
+        All amounts are recorded in the chosen currency (${esc(currency())}); changing it does not convert them.</p>
     </div>
 
     <h2>Prices</h2>
     <div class="card f1">
+      ${store.prices.data && !p ? `<p class="err">prices.json is in ${esc(store.prices.data.currency || 'EUR')}: market prices are hidden until the next weekly update fetches them in ${esc(currency())}.</p>` : ''}
       <p>${p ? `Market prices for <b>${nPriced}</b> ${nPriced === 1 ? 'set' : 'sets'}, updated <b>${esc(pricesWhen())}</b>.` : 'The price updater has not written any prices yet.'}</p>
       <div class="f4">
         ${sel('prices.region', REGIONS, 'Market (where sales happen)')}
@@ -178,6 +181,15 @@ async function deleteListItem(key, itemId) {
 
 export const on = {
   change(t) {
+    // Changing the currency does not convert the amounts already recorded: ask first.
+    if (t.dataset.st === 'format.currency') return run(async () => {
+      const from = currency(), to = t.value;
+      if (from === to) return;
+      if (!await ask({ title: `Change the currency to ${to}?`, ok: 'Change currency', danger: true,
+        body: `<p>All amounts already recorded (prices, costs, values, sales, offers) are in <b>${esc(from)}</b>. They are <b>not converted</b>: the same numbers will be shown as ${esc(to)}.</p>
+          <p>Change it only if you start a collection in ${esc(to)} or if the amounts were really in ${esc(to)}. Market prices are fetched in ${esc(to)} from the next weekly update.</p>` })) { t.value = from; return; }
+      setPath('format.currency', to); store.settingsChanged();
+    });
     if (t.dataset.st) {
       const path = t.dataset.st;
       let v = t.value.trim();

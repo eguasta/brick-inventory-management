@@ -9,7 +9,8 @@ export const sets = () => state.data.sets;
 export const list = k => state.data.lists[k] || [];
 export const labelOf = (k, id) => list(k).find(x => x.id === id)?.label || '';
 export const settings = () => state.data.settings;
-export const pricesData = () => store.prices.data;
+// Market prices, only if prices.json is in the collection currency (after a change, until the next weekly update).
+export const pricesData = () => { const p = store.prices.data; return p && (p.currency || 'EUR') === (settings()?.format?.currency || 'EUR') ? p : null; };
 
 // Status ids with built-in rules (they keep working if the status is renamed in Settings).
 export const SEALED = 'sealed', SOLD = 'sold', FOR_SALE = 'for-sale';

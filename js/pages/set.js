@@ -2,7 +2,7 @@
 // Status changes follow the built-in flows (sealed, complete, sold, restoration).
 import * as store from '../store.js';
 import * as val from '../value.js';
-import { esc, uid, num, money, signed, today, fmtDate, fmtNum, parseInput, isBadNum, numInput, numberHint } from '../util.js';
+import { esc, uid, num, money, signed, today, fmtDate, fmtNum, parseInput, isBadNum, numInput, numberHint, curSign, currency } from '../util.js';
 import { state, sets, list, labelOf, isSealed, isSold, missingOf, paidOf, restCostOf, totalCostOf, profitOf, estimateOf,
   setTitle, copyKey, copiesOf, copyLabel, logMove, workMode, pricesData,
   UNPAID, SEALED, SOLD, FOR_SALE, COMPLETE, INCOMPLETE, RESTORING, TO_CHECK } from '../model.js';
@@ -24,7 +24,7 @@ function marketTable(s) {
   if (!val.blNumber(s)) return '<p class="note">Add the set number to get market prices.</p>';
   if (!e) return `<p class="note">No market prices yet. ${pricesData() ? 'They are fetched in the next weekly update (Mondays).' : 'The price updater is not set up yet (Settings → Prices).'}</p>`;
   if (e.error && !e.stock) return `<p class="note">BrickLink has no price guide for ${esc(val.blNumber(s))}.</p>`;
-  const rrp = val.retailOf(e);
+  const rrp = val.retailOf(e, currency());
   return `<table class="mkt">
     <tr><th></th><th>For sale now<span class="meta">avg · min – max</span></th><th>Sold, last 6 months<span class="meta">avg · min – max</span></th></tr>
     ${[['N', 'New'], ['U', 'Used']].map(([c, l]) => `<tr><th>${l}</th>
@@ -46,7 +46,7 @@ function costBlock(s) {
     </table>
     <form class="addbox" id="add-cost">
       <div class="f3"><label>Cost<select id="c-type">${list('costTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
-      <label>Amount (€)<input id="c-amount" inputmode="decimal" required></label>
+      <label>Amount (${curSign()})<input id="c-amount" inputmode="decimal" required></label>
       <label>Date<input id="c-date" type="date" value="${today()}"></label></div>
       <label>Note<input id="c-note" placeholder="e.g. 12 parts from BrickLink"></label>
       <button class="pri">Add cost</button>
@@ -63,7 +63,7 @@ function valueBlock(s) {
       <tr class="sum"><td>Estimated value${est.manual ? ' <span class="meta">your own valuation</span>' : ''}</td><td>${money(est.value)}</td></tr>
       ${cost ? `<tr><td>Compared with what it cost</td><td class="${gain >= 0 ? 'pos' : 'neg'}">${signed(gain)}</td></tr>` : ''}
     </table>` : '<p class="note">No estimate yet: there are no market prices for this set. You can enter your own valuation.</p>'}
-    <div class="f2">${text('manualValue', 'My valuation (€, replaces the estimate)', s, 'inputmode="decimal" placeholder="Leave empty to use the estimate"')}<span></span></div>
+    <div class="f2">${text('manualValue', `My valuation (${curSign()}, replaces the estimate)`, s, 'inputmode="decimal" placeholder="Leave empty to use the estimate"')}<span></span></div>
     <p class="note">How the estimate works: the used market price (new if sealed), lowered for a missing box or instructions, the parts condition and missing parts. Adjust the percentages in <a href="#/settings">Settings</a>.</p>`;
 }
 // Paid compared with the maximum price set on the wishlist.
@@ -129,7 +129,7 @@ export function setPage(id) {
         <form class="addbox" id="add-rest">
           <div class="f3"><label>Work<select id="r-type">${list('restoreTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
           <label>Date<input id="r-date" type="date" value="${today()}"></label>
-          <label>Cost (€)<input id="r-cost" inputmode="decimal"></label></div>
+          <label>Cost (${curSign()})<input id="r-cost" inputmode="decimal"></label></div>
           <label>Note<input id="r-note" placeholder="e.g. Washed in lukewarm water, air dried"></label>
           <button class="pri">Add to log</button>
         </form>`;
@@ -152,7 +152,7 @@ export function setPage(id) {
   /* ---- money ---- */
   const saleBlock = sold ? `
         <h2>Sale</h2>
-        <div class="f2">${text('salePrice', 'Sale price (€)', s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
+        <div class="f2">${text('salePrice', `Sale price (${curSign()})`, s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
         ${text('soldTo', 'Sold to / where', s, 'placeholder="e.g. eBay, a friend"')}
         <table class="pl">
           <tr><td>Total cost <span class="meta">purchase, restorations and other costs (below)</span></td><td>${money(totalCostOf(s))}</td></tr>
@@ -161,13 +161,13 @@ export function setPage(id) {
         </table>`
     : forSale ? `
         <h2>For sale</h2>
-        <div class="f2">${text('askingPrice', 'Asking price (€)', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(totalCostOf(s)))}" disabled></label></div>` : '';
+        <div class="f2">${text('askingPrice', `Asking price (${curSign()})`, s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(totalCostOf(s)))}" disabled></label></div>` : '';
   const moneyHtml = `<div class="cols">
       <div class="col">
         ${saleBlock}
         <h2>Acquisition</h2>
         ${s.fromWish ? `<p class="fromwish">★ From your wishlist${s.fromWish.added ? ' · added ' + fmtDate(s.fromWish.added) : ''}${num(s.fromWish.maxPrice) ? ' · max price ' + money(num(s.fromWish.maxPrice)) : ''}${wishDiff(s)}</p>` : ''}
-        <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', 'Price paid (€)', s, 'inputmode="decimal"')}</div>
+        <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', `Price paid (${curSign()})`, s, 'inputmode="decimal"')}</div>
         <div class="f2">${text('acquiredFrom', 'From / where', s, 'placeholder="Shop, fair, or who gave it"')}${dateField('acquiredDate', 'Date acquired', s)}</div>
         ${costBlock(s)}
       </div>
@@ -276,7 +276,7 @@ async function changeStatus(id, s, sel) {
   if (v === SOLD) {
     const d = await ask({ title: 'Record the sale', ok: 'Mark as sold',
       body: `<p>The set leaves the collection and moves to Sold.</p>
-        <label>Sale price (€)<input id="sd-price" inputmode="decimal" value="${esc(numInput(s.salePrice ?? s.askingPrice))}"></label>
+        <label>Sale price (${curSign()})<input id="sd-price" inputmode="decimal" value="${esc(numInput(s.salePrice ?? s.askingPrice))}"></label>
         <label>Sale date<input id="sd-date" type="date" value="${esc(s.saleDate || today())}"></label>
         <label>Sold to / where<input id="sd-to" value="${esc(s.soldTo || '')}" placeholder="e.g. eBay, a friend"></label>` });
     if (!d) { sel.value = prev; return; }

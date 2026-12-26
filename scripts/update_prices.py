@@ -138,6 +138,10 @@ def bl_get(path, params):
     return (j.get('meta') or {}).get('code', st), j.get('data')
 
 
+# Currencies the app offers (ISO 4217 codes); BrickLink accepts all of them.
+CURRENCIES = {'EUR', 'USD', 'GBP', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'CAD', 'AUD', 'NZD', 'JPY'}
+
+
 def num(v):
     try:
         return round(float(v), 2)
@@ -150,11 +154,11 @@ def guide(d):
             'qavg': num(d.get('qty_avg_price')), 'lots': int(d.get('unit_quantity') or 0), 'qty': int(d.get('total_quantity') or 0)}
 
 
-def bl_prices(item, region, vat):
+def bl_prices(item, region, vat, currency):
     out = {'stock': {}, 'sold': {}}
     for gt in ('stock', 'sold'):
         for cond in ('N', 'U'):
-            params = {'guide_type': gt, 'new_or_used': cond, 'currency_code': 'EUR', 'vat': vat}
+            params = {'guide_type': gt, 'new_or_used': cond, 'currency_code': currency, 'vat': vat}
             if region:
                 params['region'] = region
             code, data = bl_get(f'/items/SET/{urllib.parse.quote(item)}/price', params)
@@ -216,6 +220,10 @@ def main():
     settings = (inv.get('settings') or {}).get('prices') or {}
     region = settings.get('region', 'europe') or ''
     vat = 'N' if settings.get('vat') == 'N' else 'Y'
+    # The collection currency (ISO 4217 code, Settings -> Appearance); amounts recorded before it existed are EUR.
+    currency = str(((inv.get('settings') or {}).get('format') or {}).get('currency') or 'EUR').upper()
+    if currency not in CURRENCIES:
+        currency = 'EUR'
 
     wanted = set()
     for s in (inv.get('sets') or {}).values():
@@ -232,7 +240,7 @@ def main():
             old = json.loads(prev)
         except ValueError:
             old = {}
-    same_market = old.get('region', 'europe') == region and old.get('vat', 'Y') == vat
+    same_market = old.get('region', 'europe') == region and old.get('vat', 'Y') == vat and old.get('currency', 'EUR') == currency
     entries = {k: v for k, v in (old.get('sets') or {}).items() if k in wanted}
     t = now()
 
@@ -247,7 +255,7 @@ def main():
         todo.sort(key=lambda i: (entries.get(i) or {}).get('at') or '')
         for item in todo[:MAX_SETS]:
             try:
-                p = bl_prices(item, region, vat)
+                p = bl_prices(item, region, vat, currency)
             except Fail as e:
                 stop_reason = str(e)
                 break
@@ -272,7 +280,7 @@ def main():
             e['rrpAt'] = iso(now())
             done_rrp += 1
 
-    out = {'app': 'brick-inventory-management', 'updated': iso(now()), 'currency': 'EUR',
+    out = {'app': 'brick-inventory-management', 'updated': iso(now()), 'currency': currency,
            'region': region, 'vat': vat, 'source': 'BrickLink price guide; retail prices from Brickset',
            'sets': entries}
     dbx_upload(tok, PRICES, json.dumps(out, separators=(',', ':')).encode())

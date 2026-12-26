@@ -30,12 +30,15 @@ export function marketBase(entry, cond) {
   return null;
 }
 
-// Retail price in euro, if Brickset knows it (German LEGO shop price).
-export const retailOf = entry => n(entry?.rrp?.DE) || 0;
+// Original retail price from Brickset in the collection currency: the German LEGO shop price for EUR,
+// the UK one for GBP, the US one for USD; none for other currencies (no conversion).
+const RRP_COUNTRY = { EUR: 'DE', GBP: 'UK', USD: 'US' };
+export const retailOf = (entry, currency = 'EUR') => n(entry?.rrp?.[RRP_COUNTRY[currency]]) || 0;
 
 /* ---------- valuation ---------- */
 // Returns { value, base, how, adjust: [[label, percent]], total, manual } or null when there is no data.
 export function estimate(s, prices, settings, missingParts = 0) {
+  const currency = settings?.format?.currency || 'EUR';
   const manual = n(s.manualValue);
   if (manual > 0) return { value: manual, manual: true, how: 'your own valuation', adjust: [] };
   const v = settings?.valuation || {};
@@ -43,7 +46,7 @@ export function estimate(s, prices, settings, missingParts = 0) {
   const entry = priceEntry(prices, s);
   const base = marketBase(entry, sealed ? 'N' : 'U');
   if (!base) {
-    const rrp = retailOf(entry);
+    const rrp = retailOf(entry, currency);
     return rrp ? { value: rrp, base: rrp, how: 'original retail price (no market data)', adjust: [], retail: true } : null;
   }
   const adjust = [];

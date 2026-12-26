@@ -3,6 +3,12 @@
 All notable changes to Brick Inventory Management. The same notes appear on the app's **About** page.
 Released versions are also on the [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases) page.
 
+## Unreleased (changes since 0.8.0)
+
+- Currency in Settings → Appearance, as an ISO 4217 code (EUR, USD, GBP, CHF, …): amounts and field labels follow it. Everything recorded so far is registered as EUR. Changing it asks for confirmation, because amounts are not converted
+- Market prices are fetched by the weekly update in the chosen currency; until then prices in another currency are not used. Original retail prices: German shop for EUR, UK for GBP, US for USD
+- Data file version 7: the currency is recorded in settings.format.currency
+
 ## 0.8.0 — 26 Dec 2026
 
 - Notes is now its own section in the menu, before About; Home keeps a short version (add a note, the 5 latest open notes, a link to all)

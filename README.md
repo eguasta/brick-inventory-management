@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.8.0**. Release notes in [CHANGELOG.md](CHANGELOG.md).
+**Version 0.8.0**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
@@ -44,7 +44,7 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
 - List or grid view in every section
 - For sale and Sold: asking price, sale price, profit
-- Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point),
+- Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point) and currency (ISO code),
   checked strictly in every number field
 - Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, Notes, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
@@ -129,17 +129,17 @@ Files in the app folder of your Dropbox:
 | `backups/inventory-YYYY-MM-DD.json` | the app, once a week | dated copies of `inventory.json`; the last 12 are kept |
 | `prices.json` | the price updater | market and retail prices (below) |
 
-`inventory.json` (schema 6). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
+`inventory.json` (schema 7). Amounts and counts are numbers, `null` when empty; dates are `YYYY-MM-DD` text; ids of list items refer to `lists`.
 
 ```json
 {
   "app": "brick-inventory-management",
-  "schema": 6,
+  "schema": 7,
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
   "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
                 "look": { "theme": "classic", "accent": "", "font": "rubik", "size": "normal", "mode": "auto" },
-                "format": { "decimal": "," } },
+                "format": { "decimal": ",", "currency": "EUR" } },
   "settingsUpdated": 0,
   "nextInvNo": 42,
   "sets": {
@@ -181,6 +181,8 @@ Files in the app folder of your Dropbox:
 - Older files are upgraded when read and saved again: schema 4 turned amounts typed as text into numbers,
   schema 5 gave every set its inventory id (oldest first), schema 6 turned the single wishlist offer and seller into
   the first entry of `offers`.
+- All amounts are plain numbers in the currency of `settings.format.currency` (ISO 4217 code; files older than
+  schema 7 are recorded as EUR). Changing the currency does not convert them.
 - Wishlist `priority`: `must`, `nice` or `someday`. Offer `box` and `instructions`: `yes`, `no` or empty (not known).
 
 `prices.json` (written by the price updater, read-only for the app):

@@ -9,6 +9,15 @@ export const newId = label => (String(label).toLowerCase().replace(/[^a-z0-9]+/g
 // The decimal separator chosen in Settings (comma by default): used to read what the user types and to show numbers.
 let DEC = ',';
 export const setDecimal = d => { DEC = d === '.' ? '.' : ','; };
+// The collection currency, an ISO 4217 code (Settings). Amounts are stored as plain numbers in this currency.
+export const CURRENCIES = [['EUR', 'Euro'], ['USD', 'US dollar'], ['GBP', 'Pound sterling'], ['CHF', 'Swiss franc'], ['SEK', 'Swedish krona'],
+  ['NOK', 'Norwegian krone'], ['DKK', 'Danish krone'], ['PLN', 'Polish złoty'], ['CZK', 'Czech koruna'], ['HUF', 'Hungarian forint'],
+  ['CAD', 'Canadian dollar'], ['AUD', 'Australian dollar'], ['NZD', 'New Zealand dollar'], ['JPY', 'Japanese yen']];
+let CUR = 'EUR';
+export const setCurrency = c => { CUR = CURRENCIES.some(x => x[0] === c) ? c : 'EUR'; };
+export const currency = () => CUR;
+// Decimal separator and currency together, from settings.format.
+export const setFormat = f => { setDecimal(f?.decimal); setCurrency(f?.currency); };
 export const decimalSep = () => DEC;
 const LOCALE = () => DEC === ',' ? 'de-DE' : 'en-IE';    // 1.234,50 € or €1,234.50
 export const numberHint = () => DEC === ',' ? 'Use a comma for decimals, e.g. 12,50 or 1.234,50' : 'Use a point for decimals, e.g. 12.50 or 1,234.50';
@@ -31,7 +40,9 @@ export const fmtNum = n => Number(n || 0).toLocaleString(LOCALE(), { maximumFrac
 export const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
 // The same, but empty stays empty (null), so "no price" and "price 0" stay different.
 export const numOrNull = v => { if (v === null || v === undefined || String(v).trim() === '') return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
-export const money = n => (n || n === 0) && !isNaN(n) ? Number(n).toLocaleString(LOCALE(), { style: 'currency', currency: 'EUR' }) : '';
+export const money = n => (n || n === 0) && !isNaN(n) ? Number(n).toLocaleString(LOCALE(), { style: 'currency', currency: CUR }) : '';
+// The currency sign for field labels: €, $, £, CHF, …
+export const curSign = () => new Intl.NumberFormat(LOCALE(), { style: 'currency', currency: CUR }).formatToParts(0).find(p => p.type === 'currency')?.value || CUR;
 export const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + money(Math.abs(n));
 
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

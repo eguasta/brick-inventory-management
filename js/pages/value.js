@@ -1,6 +1,6 @@
 // Value: what the collection cost and what it is worth; "Enter values" to type your own valuations.
 import * as store from '../store.js';
-import { esc, money, signed, parseInput, numInput } from '../util.js';
+import { esc, money, signed, parseInput, numInput, curSign } from '../util.js';
 import { sets, labelOf, owned, totalCostOf, estimateOf, byNumber, copyLabel } from '../model.js';
 import { ui, render } from '../ui/core.js';
 import { photoBox, setLinks, viewToggle, collection, priceStatusNote } from '../ui/widgets.js';
@@ -33,7 +33,7 @@ export function valuePage() {
       ${photoBox(s, 'thumb')}
       <span class="mvt"><b>${esc(s.number || '')} ${esc(s.name || '')}</b><small>${esc([s.invId, labelOf('status', s.status), copyLabel(id, s)].filter(Boolean).join(' · '))}</small></span>
       ${setLinks(s) || '<span></span>'}
-      <span class="unit"><input data-mv="${esc(id)}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(numInput(s.manualValue))}" placeholder="${e && !e.manual ? Math.round(e.value) : '€'}"></span>
+      <span class="unit"><input data-mv="${esc(id)}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(numInput(s.manualValue))}" placeholder="${e && !e.manual ? Math.round(e.value) : curSign()}"></span>
     </div>`).join('')}</div>`
     : collection(rows.map(r => [r.id, r.s]), {
         meta: (s, id) => { const r = by.get(id); return ['Cost ' + money(r.c), r.e ? (r.e.manual ? 'your valuation' : r.e.retail ? 'retail price' : 'market estimate') : 'no estimate']; },

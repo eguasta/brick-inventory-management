@@ -3,7 +3,7 @@
 import * as store from '../store.js';
 import * as val from '../value.js';
 import * as cat from '../catalog.js';
-import { esc, uid, num, numOrNull, money, today, fmtDate, parseInput, isBadNum, numInput, numberHint } from '../util.js';
+import { esc, uid, num, numOrNull, money, today, fmtDate, parseInput, isBadNum, numInput, numberHint, curSign, currency } from '../util.js';
 import { state, sets, labelOf, isSold, paidOf, setTitle, copyKey, applyCatalog, themeIdFor, pricesData, UNPAID, SEALED } from '../model.js';
 import { $, route, ui, toast, ask, run } from '../ui/core.js';
 import { statusTag, photoBox, setLinks, rebrickableLink, extA, viewToggle, collection, priceStatusNote } from '../ui/widgets.js';
@@ -73,7 +73,7 @@ export function wishPage(id) {
   const w = wishes()[id];
   if (!w) return `<p class="empty">${state.loaded ? 'This wishlist item does not exist.' : 'Loading…'}</p><p><a href="#/wishlist">Back to the wishlist</a></p>`;
   const cond = condOf(w), e = val.priceEntry(pricesData(), w);
-  const base = val.marketBase(e, cond), rrp = val.retailOf(e), stock = e?.stock?.[cond];
+  const base = val.marketBase(e, cond), rrp = val.retailOf(e, currency()), stock = e?.stock?.[cond];
   const offers = sortedOffers(w), noPrice = (w.offers || []).filter(o => !num(o.price));
   const sel = (k, label, opts) => `<label>${label}<select id="w-${k}" data-w="${k}" data-id="${esc(id)}">${opts.map(([v, l]) => `<option value="${v}"${(w[k] || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
   const offerRow = (o, i) => { const t = total(o); return `<div class="offer${i === 0 ? ' best' : ''}">
@@ -90,7 +90,7 @@ export function wishPage(id) {
       ${photoBox(w, 'ph sum')}
       <div class="sumf">
         <div class="f3">${sel('cond', 'Condition wanted', [['U', 'Used'], ['N', 'New / sealed']])}
-          <label>Max I would pay (€)<input id="w-maxPrice" data-w="maxPrice" data-id="${esc(id)}" inputmode="decimal" value="${esc(numInput(w.maxPrice))}"></label>
+          <label>Max I would pay (${curSign()})<input id="w-maxPrice" data-w="maxPrice" data-id="${esc(id)}" inputmode="decimal" value="${esc(numInput(w.maxPrice))}"></label>
           ${sel('priority', 'Priority', PRIORITIES)}</div>
         <p class="sumline">${[base ? `Market (${cond === 'N' ? 'new' : 'used'}): <b>${money(base.price)}</b> <span class="meta">${esc(base.how)}</span>` : 'No market prices yet',
           stock?.lots ? `for sale now ${money(stock.min)} – ${money(stock.max)}` : '', rrp ? `original retail ${money(rrp)}` : ''].filter(Boolean).join(' · ')}</p>
@@ -105,8 +105,8 @@ export function wishPage(id) {
     ${noPrice.map(o => `<p class="note">${esc(o.where || 'Offer')} without a price <button class="x small" data-offer-del="${esc(o.id)}" aria-label="Delete offer">✕</button></p>`).join('')}
     <form class="addbox" id="add-offer">
       <div class="f4">
-        <label>Price (€)<input id="o-price" inputmode="decimal" required></label>
-        <label>Shipping (€)<input id="o-ship" inputmode="decimal" placeholder="0"></label>
+        <label>Price (${curSign()})<input id="o-price" inputmode="decimal" required></label>
+        <label>Shipping (${curSign()})<input id="o-ship" inputmode="decimal" placeholder="0"></label>
         <label>Where<input id="o-where" placeholder="e.g. Vinted, fair, shop"></label>
         <label>Condition<select id="o-cond"><option value="U"${cond === 'U' ? ' selected' : ''}>Used</option><option value="N"${cond === 'N' ? ' selected' : ''}>New / sealed</option></select></label>
         <label>Box<select id="o-box"><option value="">?</option><option value="yes">Yes</option><option value="no">No</option></select></label>
@@ -156,11 +156,11 @@ async function addWish(num) {
   const have = Object.entries(wishes()).find(([, w]) => w.catalogNum === row[0]);
   if (have) { location.hash = '#/wish/' + encodeURIComponent(have[0]); toast(row[0] + ' is already on the wishlist'); return; }
   const d = await ask({ title: `Add ${row[0]} ${row[1]} to the wishlist`, ok: 'Add to the wishlist',
-    body: `<div class="f2"><label>Price seen (€)<input id="aw-price" inputmode="decimal" required></label>
-        <label>Shipping (€)<input id="aw-ship" inputmode="decimal" placeholder="0"></label></div>
+    body: `<div class="f2"><label>Price seen (${curSign()})<input id="aw-price" inputmode="decimal" required></label>
+        <label>Shipping (${curSign()})<input id="aw-ship" inputmode="decimal" placeholder="0"></label></div>
       <label>Where <span class="meta">(optional)</span><input id="aw-where" placeholder="e.g. Vinted, fair, shop"></label>
       <div class="f2"><label>Condition<select id="aw-cond"><option value="U">Used</option><option value="N">New / sealed</option></select></label>
-        <label>Max I would pay (€) <span class="meta">(optional)</span><input id="aw-max" inputmode="decimal"></label></div>
+        <label>Max I would pay (${curSign()}) <span class="meta">(optional)</span><input id="aw-max" inputmode="decimal"></label></div>
       <label>Priority<select id="aw-prio">${PRIORITIES.map(([v, l]) => `<option value="${v}"${v === 'nice' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`,
     onOpen: d => $('#aw-price', d).focus() });
   if (!d) return;

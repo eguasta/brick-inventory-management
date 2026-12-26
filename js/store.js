@@ -5,7 +5,7 @@
 import * as dbx from './dropbox.js';
 import { numOrNull } from './util.js';
 
-export const SCHEMA = 6;
+export const SCHEMA = 7;
 const DAY = 864e5;
 const KEEP_DELETED = 90 * DAY;     // deletions are remembered this long, so other devices can apply them
 
@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS = {
     condition: { excellent: 0, good: 5, worn: 15, yellowed: 25 },
   },
   look: { theme: 'classic', accent: '', font: 'rubik', size: 'normal', mode: 'auto' },
-  format: { decimal: ',' },   // decimal separator for typing and showing numbers: ',' or '.'
+  format: { decimal: ',', currency: 'EUR' },   // decimal separator (',' or '.') and currency of all amounts (ISO 4217)
 };
 
 const fresh = () => ({
@@ -106,11 +106,13 @@ function normalize(d) {
 // Schema 3 only added new parts (costs, wishlist, settings), filled in by normalize().
 // Schema 5 added inventory ids (SET-000001), given by assignInvIds() to every set that has none.
 // Schema 6: a wishlist item keeps a list of offers seen around (offers) instead of one offer and seller.
+// Schema 7: the currency of all amounts is recorded in settings.format.currency (ISO 4217 code; EUR for older files).
 function migrate(d) {
   const from = d.schema || 1;
   if (from < 2) migrate2(d);
   if (from < 4) migrate4(d);
   if (from < 6) migrate6(d);
+  if (from < 7) d.settings.format.currency = 'EUR';   // everything recorded so far is in euro
   d.schema = SCHEMA;
   pruneDeleted(d);
   assignInvIds(d);

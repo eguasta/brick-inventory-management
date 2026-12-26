@@ -2,6 +2,16 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
+    version: 'Unreleased',
+    unreleased: true,
+    date: 'changes since 0.8.0',
+    notes: [
+      'Currency in Settings → Appearance, as an ISO 4217 code (EUR, USD, GBP, CHF, …): amounts and field labels follow it. Everything recorded so far is registered as EUR. Changing it asks for confirmation, because amounts are not converted',
+      'Market prices are fetched by the weekly update in the chosen currency; until then prices in another currency are not used. Original retail prices: German shop for EUR, UK for GBP, US for USD',
+      'Data file version 7: the currency is recorded in settings.format.currency',
+    ],
+  },
+  {
     version: '0.8.0',
     date: '26 Dec 2026',
     notes: [

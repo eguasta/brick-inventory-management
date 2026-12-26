@@ -4,7 +4,7 @@ import { CONFIG } from './config.js';
 import * as dbx from './dropbox.js';
 import * as store from './store.js';
 import { applyLook } from './look.js';
-import { esc, hhmm, whenText, setDecimal, parseInput, numberHint } from './util.js';
+import { esc, hhmm, whenText, setFormat, parseInput, numberHint } from './util.js';
 import { state, sets, settings } from './model.js';
 import { $, view, route, setRenderer, ui, toast, currentSetId } from './ui/core.js';
 import * as widgets from './ui/widgets.js';
@@ -137,7 +137,7 @@ view.addEventListener('error', e => {
 store.subscribe(kind => {
   if (kind === 'sync') renderSync();
   else if (kind === 'unlinked') { ui.connectError = state.msg; render(); }
-  else { applyLook(settings().look); setDecimal(settings().format?.decimal); rerender(); add.fillFromCatalog(); }
+  else { applyLook(settings().look); setFormat(settings().format); rerender(); add.fillFromCatalog(); }
 });
 addEventListener('beforeunload', e => { if (state.dirty) { store.flush(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => {
@@ -150,7 +150,7 @@ addEventListener('online', () => dbx.isLinked() && (state.dirty ? store.flush() 
   let updaterToken = '';
   try { const r = await dbx.handleRedirect(); if (r?.updater) updaterToken = r.updater; else if (r) toast('Dropbox linked'); } catch (e) { ui.connectError = e.message; }
   store.restoreLocal();
-  applyLook(settings().look); setDecimal(settings().format?.decimal);
+  applyLook(settings().look); setFormat(settings().format);
   renderFooter(); render(); renderSync();
   if (updaterToken) { location.hash = '#/settings'; settingsP.showUpdaterToken(updaterToken); }
   if (dbx.isLinked()) { store.load(); store.loadPrices(true); }
