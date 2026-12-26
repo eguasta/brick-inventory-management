@@ -105,6 +105,14 @@ async function call(url, { arg, body, json, headers = {} } = {}, retry = true) {
   let r;
   try { r = await fetch(url, { method: 'POST', headers: h, body: b }); }
   catch { throw new DbxError('offline', 'No connection to Dropbox.'); }
+  if (r.status === 401 || r.status === 400) {
+    let detail = '';
+    try { detail = await r.clone().text(); } catch {}
+    if (/scope/i.test(detail)) {
+      writeToken(null);
+      throw new DbxError('not_linked', 'The Dropbox app is missing permissions. In the Dropbox App Console, Permissions tab, tick files.content.read and files.content.write and press Submit. Then press “Link Dropbox” again.', detail);
+    }
+  }
   if (r.status === 401 && retry) { tok.exp = 0; return call(url, { arg, body, json, headers }, false); }
   if (r.status === 401) { writeToken(null); throw new DbxError('not_linked', 'Dropbox access has expired. Please link Dropbox again.'); }
   if (r.status === 409) {
@@ -113,7 +121,13 @@ async function call(url, { arg, body, json, headers = {} } = {}, retry = true) {
   }
   if (r.status === 429) throw new DbxError('rate', 'Dropbox is busy. Retrying shortly.');
   if (r.status === 507) throw new DbxError('full', 'Your Dropbox is full.');
-  if (!r.ok) throw new DbxError('http', 'Dropbox error ' + r.status + '.');
+  if (!r.ok) {
+    let detail = '';
+    try { detail = (await r.text()).slice(0, 300); } catch {}
+    console.error('Dropbox', r.status, url, detail);
+    if (/scope/i.test(detail)) throw new DbxError('scope', 'The Dropbox app is missing permissions. In the Dropbox App Console tick files.content.read and files.content.write, press Submit, then unlink and link Dropbox again in Settings.', detail);
+    throw new DbxError('http', 'Dropbox error ' + r.status + (detail ? ': ' + detail : '.'), detail);
+  }
   return r;
 }
 
