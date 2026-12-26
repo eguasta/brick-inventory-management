@@ -167,8 +167,6 @@ function home() {
     ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin', 1],
     ['#/sold', 'Sold', sold.length ? `${sold.length} sold · ${signed(sold.reduce((a, s) => a + profitOf(s), 0))}` : n(FOR_SALE) ? `${n(FOR_SALE)} for sale` : 'Nothing sold', 'i-tag', 1],
     ['#/value', 'Value', worth ? money(worth) + ' estimated' : 'Costs and prices', 'i-chart', 1],
-    ['#/about', 'About', 'v' + CONFIG.version + ' · licence', 'i-info'],
-    ['#/settings', 'Settings', 'Lists, prices, look', 'i-gear'],
   ];
   return `<section class="dash">
     <h1>Your collection</h1>

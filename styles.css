@@ -269,7 +269,7 @@ footer nav a { padding: 0; border: 0; color: var(--mute); font-weight: 400; whit
 footer nav a:hover { color: var(--ink); }
 
 /* ---------- 0.3: home tiles, costs and value, wishlist, appearance ---------- */
-@media (min-width: 900px) { .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tile b, .tile span { overflow-wrap: anywhere; }
 .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
 @media (max-width: 760px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
