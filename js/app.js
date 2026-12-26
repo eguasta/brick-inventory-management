@@ -159,22 +159,23 @@ function home() {
     [missing, 'missing parts', missing > 0], [money(spent) || money(0), 'spent'], [worth ? money(worth) : '—', 'estimated value'],
   ];
   const tiles = [
-    ['#/sets', 'My sets', `${all.length} in the collection`, 'i-sets'],
-    ['#/parts', 'Parts to find', missing ? `${missing} missing` : 'Nothing missing', 'i-parts'],
-    ['#/restorations', 'Restorations', restoring ? `${restoring} in progress` : 'None in progress', 'i-tools'],
-    ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin'],
-    ['#/value', 'Value', worth ? money(worth) + ' estimated' : 'Costs and prices', 'i-chart'],
+    // Same order as the menu; the last field marks the Storage / Sold / Value group.
     ['#/wishlist', 'Wishlist', wish ? `${wish} ${wish === 1 ? 'set' : 'sets'} wanted` : 'Sets to buy', 'i-star'],
-    ['#/sold', 'Sold', sold.length ? `${sold.length} sold · ${signed(sold.reduce((a, s) => a + profitOf(s), 0))}` : n(FOR_SALE) ? `${n(FOR_SALE)} for sale` : 'Nothing sold', 'i-tag'],
-    ['#/settings', 'Settings', 'Lists, prices, look', 'i-gear'],
+    ['#/sets', 'My sets', `${all.length} in the collection`, 'i-sets'],
+    ['#/restorations', 'Restorations', restoring ? `${restoring} in progress` : 'None in progress', 'i-tools'],
+    ['#/parts', 'Parts to find', missing ? `${missing} missing` : 'Nothing missing', 'i-parts'],
+    ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin', 1],
+    ['#/sold', 'Sold', sold.length ? `${sold.length} sold · ${signed(sold.reduce((a, s) => a + profitOf(s), 0))}` : n(FOR_SALE) ? `${n(FOR_SALE)} for sale` : 'Nothing sold', 'i-tag', 1],
+    ['#/value', 'Value', worth ? money(worth) + ' estimated' : 'Costs and prices', 'i-chart', 1],
     ['#/about', 'About', 'v' + CONFIG.version + ' · licence', 'i-info'],
+    ['#/settings', 'Settings', 'Lists, prices, look', 'i-gear'],
   ];
   return `<section class="dash">
     <h1>Your collection</h1>
     <div class="stats">${stats.map(([v, l, hot]) => `<div class="stat${hot ? ' hot' : ''}"><b>${esc(v)}</b><span>${l}</span></div>`).join('')}</div>
     <div class="tiles">
       <a class="tile add" href="#/add"><svg><use href="#i-plus"/></svg><b>Add a set</b><span>From the catalog</span></a>
-      ${tiles.map(([h, t, sub, ic]) => `<a class="tile" href="${h}"><svg><use href="#${ic}"/></svg><b>${t}</b><span>${esc(sub)}</span></a>`).join('')}
+      ${tiles.map(([h, t, sub, ic, grp]) => `<a class="tile${grp ? ' grp' : ''}" href="${h}"><svg><use href="#${ic}"/></svg><b>${t}</b><span>${esc(sub)}</span></a>`).join('')}
     </div>
   </section>
   <div class="dash2">
@@ -761,14 +762,14 @@ function settingsPage() {
     <h2>Valuation rules</h2>
     <div class="card">
       <p class="note">The estimate starts from the used market price (new for sealed sets) and is lowered by these percentages.</p>
-      <div class="f4">
+      <div class="f4 pctgrid">
         ${pct('valuation.noBox', 'No box')}${pct('valuation.boxFront', 'Box front only')}${pct('valuation.boxDamaged', 'Box damaged')}
         ${pct('valuation.noInstr', 'No paper instructions')}${pct('valuation.instrCopy', 'Instructions are a copy')}${pct('valuation.instrDamaged', 'Instructions damaged')}
         ${pct('valuation.missingWeight', 'Weight of missing parts', '×')}${pct('valuation.maxMissing', 'Max for missing parts')}
       </div>
       <p class="note">Missing parts: the share of missing pieces times the weight (with weight 2, 5% of the pieces missing lowers the value by 10%).</p>
       <h3 class="lgroup">Parts condition</h3>
-      <div class="f4">${list('condition').map(c => pct('valuation.condition.' + c.id, c.label)).join('')}</div>
+      <div class="f4 pctgrid">${list('condition').map(c => pct('valuation.condition.' + c.id, c.label)).join('')}</div>
     </div>
 
     <h2>Lists</h2>
@@ -807,7 +808,8 @@ function aboutPage() {
       <li>Set catalog and set images: ${ext('https://rebrickable.com', 'Rebrickable')}${cat.catalog() ? ' (catalog updated ' + esc(cat.catalog().updated) + ')' : ''}</li>
       <li>Market prices: ${ext('https://www.bricklink.com', 'BrickLink')} price guide; retail prices: ${ext('https://brickset.com', 'Brickset')}</li>
       <li>Storage: ${ext('https://www.dropbox.com', 'Dropbox')} API</li>
-      <li>Font: Rubik, ${ext('https://fonts.google.com/specimen/Rubik', 'Google Fonts')} (SIL Open Font License)</li>
+      <li>Fonts from ${ext('https://fonts.google.com', 'Google Fonts')}: Rubik (default), Nunito, Lora, JetBrains Mono — all under the SIL Open Font License 1.1</li>
+      <li>Prices and catalog data belong to their sources and are used under their terms; they are fetched for your personal use only</li>
     </ul>
     <p class="note">LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this app.</p>
     <h2>Licence</h2>

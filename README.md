@@ -7,7 +7,10 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-The current version and the release notes are on the app's **About** page.
+**Version 0.5.0** — release notes on the app's **About** page and in the
+[GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
+
+App: <https://eguasta.github.io/brick-inventory-management/>
 
 ## Features
 
@@ -24,9 +27,12 @@ The current version and the release notes are on the app's **About** page.
 - Market prices from the BrickLink price guide (for sale now and sold in the last 6 months,
   new and used: minimum, average, maximum), updated every night
 - Estimated value of every set and of the whole collection, with adjustable rules
-- Wishlist: compare the price you are offered with the market
+- Wishlist: compare the price you are offered with the market; "Bought it" moves a set into the collection
+- Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
+- List or grid view in every section
 - For sale and Sold: asking price, sale price, profit
 - Appearance: colour theme, accent colour, font, text size, light or dark
+- Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold and Value as a group, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
 - Automatic saving to Dropbox, merging changes made on two devices at the same time
 - Opens offline with the last synced copy
@@ -139,5 +145,6 @@ manifest.webmanifest        install on home screen
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Set catalog data and images by [Rebrickable](https://rebrickable.com).
+Fonts (Rubik, Nunito, Lora, JetBrains Mono) from Google Fonts under the SIL Open Font License 1.1.
 Market prices from the [BrickLink](https://www.bricklink.com) price guide; retail prices from [Brickset](https://brickset.com).
 LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this app.

@@ -1,6 +1,23 @@
 // Release notes and licence shown on the About page. Newest release first.
 export const RELEASES = [
   {
+    version: '0.5.0',
+    date: '26 Dec 2026',
+    notes: [
+      'Costs per set (purchase, restorations, shipping, replacement parts, …) with editable cost types; profit on sold sets uses the total cost',
+      'Market prices: a nightly GitHub Action writes prices.json to your Dropbox from the BrickLink price guide (for sale now and sold in the last 6 months, new and used: min, average, max) and Brickset retail prices',
+      'Estimated value of every set and of the collection, with adjustable rules (box, instructions, parts condition, missing parts); your own valuation replaces the estimate',
+      'New Value page: total cost, estimated value and difference, sortable',
+      'New Wishlist: compare the price you are offered with the market; “Bought it” moves the set into the collection',
+      'Copies of the same set: each copy keeps its own condition, costs and parts; “Copy 1 of 2” labels, “Add another copy”, counts of different sets',
+      'List or grid view in every section',
+      'Appearance: colour theme, accent colour, font, text size, light or dark',
+      'Settings behind the gear icon, in two columns; new menu order with Storage, Sold and Value grouped',
+      'Sticky set title, page footer, required fields when a set is created, lists grouped in Settings',
+      'Versions 0.3 and 0.4 were not released separately',
+    ],
+  },
+  {
     version: '0.2.0',
     date: '26 Dec 2026',
     notes: [

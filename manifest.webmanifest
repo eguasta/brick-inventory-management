@@ -1,7 +1,7 @@
 {
   "name": "Brick Inventory Management",
   "short_name": "Brick Inventory",
-  "description": "Track your brick sets, missing parts, restorations and storage locations.",
+  "description": "Track your brick sets, missing parts, restorations, storage, costs and value. Data stays in your own Dropbox.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
