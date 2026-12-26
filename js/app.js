@@ -308,7 +308,7 @@ function collection(items, o = {}) {
   const href = o.href || (id => '#/set/' + encodeURIComponent(id));
   const meta = (id, s) => [...(o.meta ? o.meta(s, id) : [labelOf('themes', s.theme), s.year, labelOf('locations', s.location)]), o.copies === false ? '' : copyLabel(id, s)].filter(Boolean).map(esc).join(' · ');
   const right = o.right || ((id, s) => statusTag(s.status));
-  const sub = o.sub || (() => '');
+  const sub = o.links ? (id, s) => (o.sub ? o.sub(id, s) : '') + setLinks(s, true) : o.sub || (() => '');
   if (setsView === 'grid') return `<div class="grid">${items.map(([id, s]) => `<a class="card set" href="${href(id, s)}">
       ${photoBox(s)}
       <span class="in"><span class="num">${esc(s.number || 'No number')}</span><b class="nm">${esc(s.name || 'Untitled')}</b>
@@ -342,7 +342,7 @@ function setsPage() {
     </div>
     ${!all.length ? `<p class="empty">${state.loaded ? 'No sets yet. Press “Add a set” to create the first one.' : 'Loading…'}</p>`
       : !rows.length ? '<p class="empty">No sets match these filters.</p>'
-      : collection(rows, { meta: s => [labelOf('themes', s.theme), s.year, labelOf('locations', s.location), s.box === 'yes' && 'Box', s.instructions === 'yes' && 'Instructions'], sub: missText })}
+      : collection(rows, { meta: s => [labelOf('themes', s.theme), s.year, labelOf('locations', s.location), s.box === 'yes' && 'Box', s.instructions === 'yes' && 'Instructions'], sub: missText, links: true })}
   </section>`;
 }
 
@@ -364,6 +364,15 @@ const dateField = (field, label, s) => `<label>${label}<input type="date" id="f-
 const REGIONS = [['europe', 'Europe'], ['eu', 'European Union'], ['north_america', 'North America'], ['asia', 'Asia'], ['oceania', 'Oceania'], ['', 'Whole world']];
 const pricesWhen = () => pricesData()?.updated ? whenText(pricesData().updated) : '';
 const blLink = s => `https://www.bricklink.com/v2/catalog/catalogitem.page?S=${encodeURIComponent(val.blNumber(s))}#T=P`;
+// Links to the set and part pages on BrickLink and Brickset.
+const bsLink = s => `https://brickset.com/sets/${encodeURIComponent(val.blNumber(s))}`;
+const blPart = code => `https://www.bricklink.com/v2/catalog/catalogitem.page?P=${encodeURIComponent(code)}`;
+const bsPart = code => `https://brickset.com/parts?query=${encodeURIComponent(code)}`;
+const extA = (href, label) => `<a class="ext" href="${href}" target="_blank" rel="noopener">${label}</a>`;
+// Rows that are links already cannot hold another <a>: these spans open the page instead.
+const extS = (href, label) => `<span class="ext" role="link" tabindex="0" data-ext="${href}">${label}</span>`;
+const setLinks = (s, nested) => val.blNumber(s) ? `<span class="extl">${(nested ? extS : extA)(blLink(s), 'BrickLink')}${(nested ? extS : extA)(bsLink(s), 'Brickset')}</span>` : '';
+const partLinks = code => code ? `<span class="extl">${extA(blPart(code), 'BrickLink')}${extA(bsPart(code), 'Brickset')}</span>` : '<span></span>';
 const range = g => !g || !(g.lots || g.qty) ? '<span class="meta">—</span>'
   : `<b>${money(g.qavg || g.avg)}</b><span class="meta">${money(g.min)} – ${money(g.max)}</span>`;
 function marketTable(s) {
@@ -426,7 +435,7 @@ function setPage(id) {
   const partsBlock = `
         <h2>Missing parts <small>${parts.length ? (m ? m + ' to find' : 'all found') : ''}</small></h2>
         ${parts.map(p => { const done = (+p.have || 0) >= (+p.need || 0); return `<div class="prow${done ? ' done' : ''}">
-          <span class="pn"><b>${esc(p.code || '—')}</b> ${esc(p.color)}${p.desc ? ' — ' + esc(p.desc) : ''}</span>
+          <span class="pn"><b>${esc(p.code || '—')}</b> ${esc(p.color)}${p.desc ? ' — ' + esc(p.desc) : ''}${p.code ? '<br>' + partLinks(p.code) : ''}</span>
           <span class="qty"><button id="pm-${esc(p.id)}" data-part="${esc(p.id)}" data-d="-1" aria-label="One fewer found">−</button>
           <span>${+p.have || 0}/${+p.need || 0}</span>
           <button id="pp-${esc(p.id)}" data-part="${esc(p.id)}" data-d="1" aria-label="One more found">+</button>
@@ -467,6 +476,7 @@ function setPage(id) {
 
   return `<section class="detail" data-set="${esc(id)}">
     <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${copyLabel(id, s) ? `<span class="tag soft">${esc(copyLabel(id, s))}</span>` : ''}${statusTag(s.status)}</div>
+    ${val.blNumber(s) ? `<p class="extrow">Open on ${setLinks(s)}${s.catalogNum ? extA(`https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/`, 'Rebrickable') : ''}</p>` : ''}
     <div class="cols">
       <div class="col">
         ${photoBox(s, 'ph big')}
@@ -576,7 +586,7 @@ function valuePage() {
     <div class="setlist mvlist">${rows.map(({ id, s, e }) => `<div class="mvrow">
       <span class="thumb">${s.image ? `<img src="${esc(s.image)}" alt="" loading="lazy">` : ''}</span>
       <span class="mvt"><b>${esc(s.number || '')} ${esc(s.name || '')}</b><small>${esc([labelOf('status', s.status), copyLabel(id, s)].filter(Boolean).join(' · '))}</small></span>
-      ${val.blNumber(s) ? `<a class="ext" href="${blLink(s)}" target="_blank" rel="noopener">BrickLink</a>` : '<span></span>'}
+      ${setLinks(s) || '<span></span>'}
       <span class="unit"><input data-mv="${id}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(s.manualValue ?? '')}" placeholder="${e && !e.manual ? Math.round(e.value) : '€'}"></span>
     </div>`).join('')}</div>`
     : rows.length ? (() => { const by = new Map(rows.map(r => [r.id, r])); return collection(rows.map(r => [r.id, r.s]), {
@@ -657,7 +667,7 @@ function partsPage() {
       <div class="plist">${l.map(e => `<div class="prow shop"><span class="q">${e.q}×</span>
       <span class="pn"><b>${esc(e.code || 'No number')}</b> ${esc(e.color)}${e.desc ? ' — ' + esc(e.desc) : ''}<br>
       <span class="meta">For: ${e.sets.map(([id, n]) => `<a href="#/set/${encodeURIComponent(id)}">${esc(n)}</a>`).join(', ')}</span></span>
-      ${e.code ? `<a class="ext" href="https://www.bricklink.com/v2/catalog/catalogitem.page?P=${encodeURIComponent(e.code)}" target="_blank" rel="noopener">BrickLink</a>` : '<span></span>'}</div>`).join('')}</div>`
+      ${partLinks(e.code)}</div>`).join('')}</div>`
     : '<p class="empty">Nothing to find. Missing parts you record in a set appear here.</p>'}
   </section>`;
 }
@@ -672,11 +682,11 @@ function restorationsPage() {
   return `<section>
     <div class="head"><h1>Restorations</h1>${viewToggle()}</div>
     <h2>${esc(restLabel)} <small>${ongoing.length}</small></h2>
-    ${ongoing.length ? collection(ongoing)
+    ${ongoing.length ? collection(ongoing, { links: true })
       : `<p class="note">No set has the status “${esc(restLabel)}”.</p>`}
     <h2>All work <small>${log.length ? log.length + ' entries' + (cost ? ', ' + money(cost) : '') : ''}</small></h2>
     ${log.length ? log.slice(0, 100).map(r => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}
-      <br><a href="#/set/${encodeURIComponent(r.setId)}">${esc(setTitle(r.set))}</a>${r.note ? ' — ' + esc(r.note) : ''}</span></div>`).join('')
+      <br><a href="#/set/${encodeURIComponent(r.setId)}">${esc(setTitle(r.set))}</a>${r.note ? ' — ' + esc(r.note) : ''}${setLinks(r.set)}</span></div>`).join('')
       : '<p class="note">Work you add to a set’s restoration log appears here.</p>'}
   </section>`;
 }
@@ -972,6 +982,15 @@ view.addEventListener('toggle', e => {
   if (k) e.target.open ? openLists.add(k) : openLists.delete(k);
 }, true);
 
+// Links inside rows that are links themselves.
+view.addEventListener('click', e => {
+  const x = e.target.closest('[data-ext]'); if (!x) return;
+  e.preventDefault(); e.stopPropagation(); open(x.dataset.ext, '_blank', 'noopener');
+}, true);
+view.addEventListener('keydown', e => {
+  const x = e.target.closest?.('[data-ext]'); if (!x || e.key !== 'Enter') return;
+  e.preventDefault(); e.stopPropagation(); open(x.dataset.ext, '_blank', 'noopener');
+}, true);
 view.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = currentSetId(), s = id && sets()[id];
