@@ -421,3 +421,9 @@ nav small { font-size: 11px; opacity: .75; }
 
 /* number fields with a wrong value */
 input[aria-invalid=true] { border-color: #d01012 !important; box-shadow: 0 0 0 2px rgba(208, 16, 18, .35); }
+
+/* ---------- amount + currency menu ---------- */
+.amt { display: flex; gap: 6px; }
+.amt input { flex: 1 1 0; width: 0; min-width: 0; }   /* lets the field shrink on narrow screens */
+select.cur { width: auto; flex: none; padding: 8px 6px; }
+.unit select.cur { min-height: 34px; padding: 4px 4px; font-size: 14px; }

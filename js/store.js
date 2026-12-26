@@ -200,11 +200,12 @@ export function syncMoves(s) {
   put(h.find(x => x.type === 'in'), UNPAID_ACQ.includes(s.acquisition) ? null : numOrNull(s.price), s.priceCur);
   put([...h].reverse().find(x => x.type === 'out'), numOrNull(s.salePrice), s.saleCur);
 }
-// Stores an amount typed by the user with the currency chosen in Settings (or clears both), and updates the history.
-export function setAmount(o, k, v) {
+// Stores an amount with its currency (the one chosen next to it; else the one it had; else the Settings one),
+// or clears both, and updates the history.
+export function setAmount(o, k, v, cur) {
   o[k] = v;
   const ck = CUR_FIELD[k];
-  if (ck) { if (v === null || v === undefined) delete o[ck]; else o[ck] = currency(); }
+  if (ck) { if (v === null || v === undefined) delete o[ck]; else o[ck] = cur || o[ck] || currency(); }
   if (o.history) syncMoves(o);
 }
 // Forgets deletions older than KEEP_DELETED.

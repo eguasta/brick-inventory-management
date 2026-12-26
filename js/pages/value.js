@@ -1,9 +1,9 @@
 // Value: what the collection cost and what it is worth; "Enter values" to type your own valuations.
 import * as store from '../store.js';
-import { esc, money, parseInput, numInput, curSign, moneyOf, signedOf, sumOf, minus, inCur, isNeg } from '../util.js';
+import { esc, money, parseInput, numInput, moneyOf, signedOf, sumOf, minus, inCur, isNeg } from '../util.js';
 import { sets, labelOf, owned, totalCostOf, estimateOf, valueSum, byNumber, copyLabel, setAmount } from '../model.js';
 import { ui, render } from '../ui/core.js';
-import { photoBox, setLinks, viewToggle, collection, priceStatusNote } from '../ui/widgets.js';
+import { photoBox, setLinks, viewToggle, collection, priceStatusNote, curSelect, curNextTo } from '../ui/widgets.js';
 
 const SORTS = [['value', 'Highest value'], ['gain', 'Biggest gain'], ['loss', 'Biggest loss'], ['cost', 'Highest cost'], ['number', 'Set number']];
 // Sums by currency are sorted by their part in the Settings currency.
@@ -35,7 +35,7 @@ export function valuePage() {
       ${photoBox(s, 'thumb')}
       <span class="mvt"><b>${esc(s.number || '')} ${esc(s.name || '')}</b><small>${esc([s.invId, labelOf('status', s.status), copyLabel(id, s)].filter(Boolean).join(' · '))}</small></span>
       ${setLinks(s) || '<span></span>'}
-      <span class="unit"><input data-mv="${esc(id)}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(numInput(s.manualValue))}" placeholder="${e && !e.manual ? Math.round(e.value) : curSign()}"></span>
+      <span class="unit"><input data-mv="${esc(id)}" inputmode="decimal" aria-label="Value of ${esc(s.number || s.name || 'set')}" value="${esc(numInput(s.manualValue))}" placeholder="${e && !e.manual ? Math.round(e.value) : ''}">${curSelect(s.valueCur || (e && !e.manual ? e.cur : ''), `data-mvc="${esc(id)}"`)}</span>
     </div>`).join('')}</div>`
     : collection(rows.map(r => [r.id, r.s]), {
         meta: (s, id) => { const r = by.get(id); return ['Cost ' + moneyOf(r.c), r.e ? (r.e.manual ? 'your valuation' : r.e.retail ? 'retail price' : 'market estimate') : 'no estimate']; },
@@ -46,7 +46,8 @@ export function valuePage() {
 export const on = {
   change(t) {
     if (t.id === 'val-sort') { ui.valueSort = t.value; render(); return true; }
-    if (t.dataset.mv) { const s = sets()[t.dataset.mv]; if (s) { setAmount(s, 'manualValue', parseInput(t.value)); store.changed(t.dataset.mv); } return true; }
+    if (t.dataset.mvc) { const s = sets()[t.dataset.mvc]; if (s) { s.valueCur = t.value; store.changed(t.dataset.mvc); } return true; }
+    if (t.dataset.mv) { const s = sets()[t.dataset.mv]; if (s) { setAmount(s, 'manualValue', parseInput(t.value), curNextTo(t)); store.changed(t.dataset.mv); } return true; }
     return false;
   },
   click(b) {

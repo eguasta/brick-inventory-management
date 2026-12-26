@@ -1,7 +1,7 @@
 // Pieces of screen used by several pages: tags, pictures, set lists and grids, form fields, links, bar charts.
 import * as store from '../store.js';
 import * as val from '../value.js';
-import { esc, whenText, numInput, currency } from '../util.js';
+import { esc, whenText, numInput, currency, CURRENCIES } from '../util.js';
 import { list, labelOf, pricesData, setTitle, copyLabel, REQUIRED } from '../model.js';
 import { view, ui, render } from './core.js';
 
@@ -85,11 +85,18 @@ export function pick(field, listKey, text, s) {
     ${v && !known ? `<option value="${esc(v)}" selected>(removed item)</option>` : ''}</select></label>`;
 }
 // Number fields show the stored number with the chosen decimal separator and are checked while typing (data-n).
-export const text = (field, label, s, extra = '') => store.NUMBER_FIELDS.has(field)
-  ? `<label>${label}${curNote(s, field)}<input id="f-${field}" data-f="${field}" data-n="1" value="${esc(numInput(s[field]))}" ${extra}></label>`
+// Amount fields (store.CUR_FIELD) get a currency menu next to them (data-fc: the field that holds the currency).
+export const text = (field, label, s, extra = '') => store.CUR_FIELD[field]
+  ? `<label>${label}${amountBox(`<input id="f-${field}" data-f="${field}" data-n="1" value="${esc(numInput(s[field]))}" ${extra}>`, s[store.CUR_FIELD[field]], `id="f-${store.CUR_FIELD[field]}" data-fc="${store.CUR_FIELD[field]}"`)}</label>`
+  : store.NUMBER_FIELDS.has(field)
+  ? `<label>${label}<input id="f-${field}" data-f="${field}" data-n="1" value="${esc(numInput(s[field]))}" ${extra}></label>`
   : `<label>${label}<input id="f-${field}" data-f="${field}" value="${esc(s[field])}" ${extra}></label>`;
-// " · recorded in USD" next to an amount recorded in another currency than the Settings one (a new value takes the Settings one).
-export const curNote = (o, field) => { const c = o?.[store.CUR_FIELD[field]]; return c && c !== currency() && o[field] !== null && o[field] !== undefined ? ` <span class="meta">recorded in ${esc(c)}</span>` : ''; };
+// The currency menu of an amount: its own currency, or the Settings one for a new amount.
+export const curSelect = (cur, attrs = '') => `<select class="cur" ${attrs} aria-label="Currency">${CURRENCIES.map(([c, l]) => `<option value="${c}" title="${esc(l)}"${c === (cur || currency()) ? ' selected' : ''}>${c}</option>`).join('')}</select>`;
+// An amount input followed by its currency menu.
+export const amountBox = (input, cur, attrs) => `<span class="amt">${input}${curSelect(cur, attrs)}</span>`;
+// The currency chosen next to an amount input.
+export const curNextTo = el => el?.closest('.amt, .unit')?.querySelector('select.cur')?.value;
 export const fixed = (label, value) => `<label>${label}<input value="${esc(value)}" disabled></label>`;
 export const dateField = (field, label, s) => `<label>${label}<input type="date" id="f-${field}" data-f="${field}" value="${esc(s[field])}"></label>`;
 

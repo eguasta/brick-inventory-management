@@ -2,13 +2,14 @@
 // Status changes follow the built-in flows (sealed, complete, sold, restoration).
 import * as store from '../store.js';
 import * as val from '../value.js';
-import { esc, uid, num, money, today, fmtDate, fmtNum, parseInput, isBadNum, numInput, numberHint, curSign, currency,
+import { esc, uid, num, money, today, fmtDate, fmtNum, parseInput, isBadNum, numInput, numberHint, currency,
   moneyOf, signedOf, minus, isEmptySum, isNeg } from '../util.js';
 import { state, sets, list, labelOf, isSealed, isSold, missingOf, paidOf, restCostOf, totalCostOf, profitOf, estimateOf, valueSum,
   setTitle, copyKey, copiesOf, copyLabel, logMove, workMode, pricesData, setAmount,
   UNPAID, SEALED, SOLD, FOR_SALE, COMPLETE, INCOMPLETE, RESTORING, TO_CHECK } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
-import { statusTag, photoBox, blLink, extA, setLinks, partLinks, rebrickableLink, REGIONS, pricesWhen, pick, text, fixed, dateField } from '../ui/widgets.js';
+import { statusTag, photoBox, blLink, extA, setLinks, partLinks, rebrickableLink, REGIONS, pricesWhen, pick, text, fixed, dateField,
+  amountBox, curNextTo } from '../ui/widgets.js';
 import { askNewSet } from './add.js';
 
 const SET_TABS = [['condition', 'Condition'], ['work', 'Parts & work'], ['money', 'Money'], ['details', 'Details']];
@@ -47,7 +48,7 @@ function costBlock(s) {
     </table>
     <form class="addbox" id="add-cost">
       <div class="f3"><label>Cost<select id="c-type">${list('costTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
-      <label>Amount (${curSign()})<input id="c-amount" inputmode="decimal" required></label>
+      <label>Amount${amountBox('<input id="c-amount" inputmode="decimal" required>', '', 'id="c-cur"')}</label>
       <label>Date<input id="c-date" type="date" value="${today()}"></label></div>
       <label>Note<input id="c-note" placeholder="e.g. 12 parts from BrickLink"></label>
       <button class="pri">Add cost</button>
@@ -64,7 +65,7 @@ function valueBlock(s) {
       <tr class="sum"><td>Estimated value${est.manual ? ' <span class="meta">your own valuation</span>' : ''}</td><td>${money(est.value, est.cur)}</td></tr>
       ${!isEmptySum(cost) ? `<tr><td>Compared with what it cost</td><td class="${isNeg(gain) ? 'neg' : 'pos'}">${signedOf(gain)}</td></tr>` : ''}
     </table>` : '<p class="note">No estimate yet: there are no market prices for this set. You can enter your own valuation.</p>'}
-    <div class="f2">${text('manualValue', `My valuation (${curSign()}, replaces the estimate)`, s, 'inputmode="decimal" placeholder="Leave empty to use the estimate"')}<span></span></div>
+    <div class="f2">${text('manualValue', 'My valuation (replaces the estimate)', s, 'inputmode="decimal" placeholder="Leave empty to use the estimate"')}<span></span></div>
     <p class="note">How the estimate works: the used market price (new if sealed), lowered for a missing box or instructions, the parts condition and missing parts. Adjust the percentages in <a href="#/settings">Settings</a>.</p>`;
 }
 // Paid compared with the maximum price set on the wishlist.
@@ -132,7 +133,7 @@ export function setPage(id) {
         <form class="addbox" id="add-rest">
           <div class="f3"><label>Work<select id="r-type">${list('restoreTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
           <label>Date<input id="r-date" type="date" value="${today()}"></label>
-          <label>Cost (${curSign()})<input id="r-cost" inputmode="decimal"></label></div>
+          <label>Cost${amountBox('<input id="r-cost" inputmode="decimal">', '', 'id="r-cur"')}</label></div>
           <label>Note<input id="r-note" placeholder="e.g. Washed in lukewarm water, air dried"></label>
           <button class="pri">Add to log</button>
         </form>`;
@@ -155,7 +156,7 @@ export function setPage(id) {
   /* ---- money ---- */
   const saleBlock = sold ? `
         <h2>Sale</h2>
-        <div class="f2">${text('salePrice', `Sale price (${curSign()})`, s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
+        <div class="f2">${text('salePrice', 'Sale price', s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
         ${text('soldTo', 'Sold to / where', s, 'placeholder="e.g. eBay, a friend"')}
         <table class="pl">
           <tr><td>Total cost <span class="meta">purchase, restorations and other costs (below)</span></td><td>${moneyOf(totalCostOf(s))}</td></tr>
@@ -164,13 +165,13 @@ export function setPage(id) {
         </table>`
     : forSale ? `
         <h2>For sale</h2>
-        <div class="f2">${text('askingPrice', `Asking price (${curSign()})`, s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(moneyOf(totalCostOf(s)))}" disabled></label></div>` : '';
+        <div class="f2">${text('askingPrice', 'Asking price', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(moneyOf(totalCostOf(s)))}" disabled></label></div>` : '';
   const moneyHtml = `<div class="cols">
       <div class="col">
         ${saleBlock}
         <h2>Acquisition</h2>
         ${s.fromWish ? `<p class="fromwish">★ From your wishlist${s.fromWish.added ? ' · added ' + fmtDate(s.fromWish.added) : ''}${num(s.fromWish.maxPrice) ? ' · max price ' + money(num(s.fromWish.maxPrice), s.fromWish.maxCur) : ''}${wishDiff(s)}</p>` : ''}
-        <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', `Price paid (${curSign()})`, s, 'inputmode="decimal"')}</div>
+        <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', 'Price paid', s, 'inputmode="decimal"')}</div>
         <div class="f2">${text('acquiredFrom', 'From / where', s, 'placeholder="Shop, fair, or who gave it"')}${dateField('acquiredDate', 'Date acquired', s)}</div>
         ${costBlock(s)}
       </div>
@@ -279,14 +280,14 @@ async function changeStatus(id, s, sel) {
   if (v === SOLD) {
     const d = await ask({ title: 'Record the sale', ok: 'Mark as sold',
       body: `<p>The set leaves the collection and moves to Sold.</p>
-        <label>Sale price (${curSign()})<input id="sd-price" inputmode="decimal" value="${esc(numInput(s.salePrice ?? s.askingPrice))}"></label>
+        <label>Sale price${amountBox(`<input id="sd-price" inputmode="decimal" value="${esc(numInput(s.salePrice ?? s.askingPrice))}">`, s.saleCur || s.askingCur, 'id="sd-cur"')}</label>
         <label>Sale date<input id="sd-date" type="date" value="${esc(s.saleDate || today())}"></label>
         <label>Sold to / where<input id="sd-to" value="${esc(s.soldTo || '')}" placeholder="e.g. eBay, a friend"></label>` });
     if (!d) { sel.value = prev; return; }
     const sp = parseInput($('#sd-price', d).value);
     if (isBadNum(sp)) { sel.value = prev; toast('Sale price: ' + numberHint()); return; }
     s.saleDate = $('#sd-date', d).value; s.soldTo = $('#sd-to', d).value.trim();
-    if (sp !== s.salePrice || !s.saleCur) setAmount(s, 'salePrice', sp);   // a new sale price is recorded in the Settings currency
+    setAmount(s, 'salePrice', sp, $('#sd-cur', d).value);
   }
   s.status = v;
   if (v === SOLD) logMove(s, 'out', '', '', s.soldTo, s.saleDate || today());   // with the sale price and its currency
@@ -307,10 +308,11 @@ export const on = {
   change(t, { id, s }) {
     if (!s) return false;
     if (t.dataset.f === 'status') return run(() => changeStatus(id, s, t));
+    if (t.dataset.fc) { s[t.dataset.fc] = t.value; store.syncMoves(s); store.changed(id); return true; }   // currency of an amount
     if (t.dataset.f) {
       const k = t.dataset.f;
       if (k === 'location' && t.value !== (s.location || '')) logMove(s, 'move', s.location, t.value);
-      if (store.NUMBER_FIELDS.has(k)) setAmount(s, k, parseInput(t.value));   // wrong numbers are stopped before (app.js)
+      if (store.NUMBER_FIELDS.has(k)) setAmount(s, k, parseInput(t.value), curNextTo(t));   // wrong numbers are stopped before (app.js)
       else s[k] = t.value.trim();
       if (k === 'acquisition') store.syncMoves(s);
       if (k === 'box' && !hasBox(s)) s.boxCond = '';
@@ -386,7 +388,7 @@ export const on = {
     if (f.id === 'add-rest') {
       const cost = parseInput($('#r-cost').value);
       if (isBadNum(cost)) { toast('Cost: ' + numberHint()); $('#r-cost').focus(); return true; }
-      (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost, ...(cost !== null ? { cur: currency() } : {}), note: $('#r-note').value.trim(), at: Date.now() });
+      (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost, ...(cost !== null ? { cur: $('#r-cur').value } : {}), note: $('#r-note').value.trim(), at: Date.now() });
       store.changed(id);
       if (s.status !== RESTORING) run(() => suggestStatus(id, s, RESTORING, 'Restoration in progress?', 'You recorded restoration work. Set the status to in restoration?'));
       return true;
@@ -395,7 +397,7 @@ export const on = {
       const amount = parseInput($('#c-amount').value);
       if (isBadNum(amount)) { toast('Amount: ' + numberHint()); $('#c-amount').focus(); return true; }
       if (!amount) { toast('Enter the amount'); return true; }
-      (s.costs ||= []).push({ id: uid(), type: $('#c-type').value, amount, cur: currency(), date: $('#c-date').value || '', note: $('#c-note').value.trim() });
+      (s.costs ||= []).push({ id: uid(), type: $('#c-type').value, amount, cur: $('#c-cur').value, date: $('#c-date').value || '', note: $('#c-note').value.trim() });
       store.changed(id); return true;
     }
     return false;

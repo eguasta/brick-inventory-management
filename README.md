@@ -44,7 +44,7 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
 - List or grid view in every section
 - For sale and Sold: asking price, sale price, profit
-- Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point) and currency of new amounts (ISO code),
+- Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point) and currency proposed for new amounts (ISO code),
   checked strictly in every number field
 - Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, Notes, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
@@ -184,8 +184,8 @@ Files in the app folder of your Dropbox:
   the first entry of `offers`, schema 8 recorded every amount as EUR.
 - Every amount is a plain number with its currency next to it (ISO 4217 code): `priceCur`, `saleCur`, `askingCur`,
   `valueCur` (for `manualValue`) and `maxCur` on sets and wishlist items, `cur` on costs, restorations and offers
-  (one for price and shipping). New amounts are recorded in `settings.format.currency`; those already recorded keep
-  theirs. Nothing is converted: totals keep each currency apart, and amounts in different currencies are not compared.
+  (one for price and shipping). The currency is chosen in a menu next to each amount; `settings.format.currency` is
+  the one proposed for new amounts. Nothing is converted: totals keep each currency apart, and amounts in different currencies are not compared.
 - Wishlist `priority`: `must`, `nice` or `someday`. Offer `box` and `instructions`: `yes`, `no` or empty (not known).
 
 `prices.json` (written by the price updater, read-only for the app):
