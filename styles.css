@@ -231,3 +231,20 @@ main { padding-top: 14px; }
 .rel ul { margin: 0; padding-left: 18px; }
 .lic { font-size: 14px; white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; }
 @media (min-width: 1100px) { .tiles { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+
+/* ---------- 0.2: sale, profit, sealed ---------- */
+@media (min-width: 1100px) { .tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 640px; }
+.stat.good b { color: var(--ok); }
+.pos { color: var(--ok); font-weight: 700; }
+.neg { color: var(--r); font-weight: 700; }
+.money { display: grid; text-align: right; font-size: 14px; }
+.money b { font-size: 16px; }
+table.pl { width: 100%; border-collapse: collapse; margin: 6px 0 4px; font-size: 15px; }
+table.pl td { padding: 6px 0; border-top: 1px solid var(--line); }
+table.pl td:last-child { text-align: right; }
+table.pl tr.sum td { font-weight: 700; border-top: 2px solid var(--ink); }
+label.chk { display: flex; gap: 10px; align-items: center; color: var(--ink); font-size: 15px; }
+label.chk input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--r); }
+input:disabled, select:disabled { opacity: .75; background: var(--card); }
+#sold-year { width: auto; min-width: 140px; }

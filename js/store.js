@@ -16,6 +16,7 @@ export const LIST_DEFS = [
   { key: 'instructions', label: 'Instructions' },
   { key: 'paperCondition', label: 'Box & instructions condition' },
   { key: 'stickers', label: 'Stickers' },
+  { key: 'acquisition', label: 'How acquired' },
   { key: 'locations', label: 'Storage locations' },
   { key: 'restoreTypes', label: 'Restoration types' },
   { key: 'themes', label: 'Themes' },
@@ -25,7 +26,7 @@ export const LIST_DEFS = [
 export const LIST_FIELDS = {
   status: ['status'], physical: ['physical'], condition: ['condition'],
   box: ['box'], instructions: ['instructions'], paperCondition: ['boxCond', 'instrCond'],
-  stickers: ['stickers'], locations: ['location'], themes: ['theme'],
+  stickers: ['stickers'], locations: ['location'], themes: ['theme'], acquisition: ['acquisition'],
 };
 
 const items = rows => rows.map(([id, label, color]) => (color ? { id, label, color } : { id, label }));
@@ -33,7 +34,7 @@ export const DEFAULT_LISTS = {
   status: items([
     ['to-check', 'Needs checking', '#7a7d86'], ['incomplete', 'Incomplete', '#d01012'],
     ['restoring', 'In restoration', '#0055bf'], ['complete', 'Complete', '#237841'],
-    ['sealed', 'Sealed', '#b88a00'], ['sold', 'Sold', '#4b4e56'],
+    ['sealed', 'Sealed', '#b88a00'], ['for-sale', 'For sale', '#c45a00'], ['sold', 'Sold', '#4b4e56'],
   ]),
   physical: items([['built', 'Built'], ['disassembled', 'Disassembled'], ['bagged', 'Bagged'], ['displayed', 'On display']]),
   condition: items([['excellent', 'Excellent'], ['good', 'Good'], ['worn', 'Worn'], ['yellowed', 'Yellowed']]),
@@ -41,6 +42,7 @@ export const DEFAULT_LISTS = {
   instructions: items([['yes', 'Yes'], ['no', 'No'], ['copy', 'Copy / print'], ['digital', 'Digital']]),
   paperCondition: items([['mint', 'Mint'], ['good', 'Good'], ['damaged', 'Damaged']]),
   stickers: items([['applied', 'Applied'], ['unapplied', 'Not applied'], ['missing', 'Missing']]),
+  acquisition: items([['bought', 'Bought'], ['gift', 'Gift'], ['trade', 'Trade'], ['inherited', 'Inherited'], ['found', 'Found']]),
   locations: [],
   restoreTypes: items([
     ['cleaning', 'Cleaning'], ['retrobright', 'Retrobrighting'], ['replacement', 'Part replacement'],
@@ -53,7 +55,7 @@ export const DEFAULT_LISTS = {
 };
 
 const fresh = () => ({
-  app: 'brick-inventory-management', schema: 1,
+  app: 'brick-inventory-management', schema: 2,
   lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, notes: {}, deleted: {},
 });
 
@@ -62,7 +64,24 @@ function normalize(d) {
   const f = fresh();
   const out = { ...f, ...d, lists: { ...f.lists, ...(d.lists || {}) }, sets: d.sets || {}, notes: d.notes || {}, deleted: d.deleted || {} };
   for (const k of Object.keys(f.lists)) if (!Array.isArray(out.lists[k])) out.lists[k] = f.lists[k];
-  return out;
+  return migrate(out);
+}
+
+// Upgrades data saved by older versions (schema 1 -> 2).
+function migrate(d) {
+  if ((d.schema || 1) >= 2) return d;
+  const st = d.lists.status;
+  if (!st.some(x => x.id === 'for-sale')) {
+    const i = st.findIndex(x => x.id === 'sold');
+    st.splice(i < 0 ? st.length : i, 0, { id: 'for-sale', label: 'For sale', color: '#c45a00' });
+  }
+  for (const s of Object.values(d.sets)) {
+    if (s.acquired && !s.acquiredFrom) s.acquiredFrom = s.acquired;
+    delete s.acquired;
+    if (!s.acquisition && s.price) s.acquisition = 'bought';
+  }
+  d.schema = 2;
+  return d;
 }
 
 // Newest version of each set and note wins; deletions win over older edits; newest lists win.

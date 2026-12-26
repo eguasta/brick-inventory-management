@@ -17,7 +17,17 @@ const view = $('#view');
 const sets = () => state.data.sets;
 const list = k => state.data.lists[k] || [];
 const labelOf = (k, id) => list(k).find(x => x.id === id)?.label || '';
-const missingOf = s => (s.missing || []).reduce((a, p) => a + Math.max(0, (+p.need || 0) - (+p.have || 0)), 0);
+// Status ids with built-in rules (they keep working if the status is renamed).
+const SEALED = 'sealed', SOLD = 'sold', FOR_SALE = 'for-sale';
+const UNPAID = ['gift', 'inherited', 'found'];                 // acquisitions without a purchase price
+const isSealed = s => s.status === SEALED;
+const isSold = s => s.status === SOLD;
+const owned = () => Object.entries(sets()).filter(([, s]) => !isSold(s));   // the collection: everything not sold
+const paidOf = s => UNPAID.includes(s.acquisition) ? 0 : num(s.price);
+const restCostOf = s => (s.restorations || []).reduce((a, r) => a + num(r.cost), 0);
+const profitOf = s => num(s.salePrice) - paidOf(s) - restCostOf(s);
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + money(Math.abs(n));
+const missingOf = s => isSealed(s) || isSold(s) ? 0 : (s.missing || []).reduce((a, p) => a + Math.max(0, (+p.need || 0) - (+p.have || 0)), 0);
 const setTitle = s => [s.number, s.name].filter(Boolean).join(' · ') || 'Untitled set';
 const byNumber = (a, b) => String(a.number || '').localeCompare(String(b.number || ''), undefined, { numeric: true });
 
@@ -74,7 +84,7 @@ function render() {
   document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === (r.name === 'set' ? 'sets' : r.name) ? 'page' : 'false'));
   if (!dbx.isLinked()) { $('#nav').hidden = true; view.innerHTML = connectPage(); return; }
   $('#nav').hidden = false;
-  const pages = { home, about: aboutPage, add: addPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, settings: settingsPage };
+  const pages = { home, about: aboutPage, add: addPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, sold: soldPage, settings: settingsPage };
   view.innerHTML = (pages[r.name] || home)(r.arg);
   hydratePhotos();
   if (r.name === 'add') { renderCatalogResults(); prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
@@ -128,11 +138,12 @@ function connectPage() {
 
 /* ================= home / dashboard ================= */
 function home() {
-  const all = Object.values(sets());
+  const all = owned().map(([, s]) => s);
   const n = id => all.filter(s => s.status === id).length;
   const missing = all.reduce((a, s) => a + missingOf(s), 0);
   const restoring = n('restoring');
-  const spent = all.reduce((a, s) => a + num(s.price) + (s.restorations || []).reduce((b, r) => b + num(r.cost), 0), 0);
+  const spent = all.reduce((a, s) => a + paidOf(s) + restCostOf(s), 0);
+  const sold = Object.values(sets()).filter(isSold);
   const recent = Object.entries(sets()).sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0)).slice(0, 5);
   const stats = [
     [all.length, 'sets'], [n('complete') + n('sealed'), 'complete'], [restoring, 'in restoration'],
@@ -143,6 +154,7 @@ function home() {
     ['#/parts', 'Parts to find', missing ? `${missing} missing` : 'Nothing missing', 'i-parts'],
     ['#/restorations', 'Restorations', restoring ? `${restoring} in progress` : 'None in progress', 'i-tools'],
     ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin'],
+    ['#/sold', 'Sold', sold.length ? `${sold.length} sold · ${signed(sold.reduce((a, s) => a + profitOf(s), 0))}` : n(FOR_SALE) ? `${n(FOR_SALE)} for sale` : 'Nothing sold', 'i-tag'],
     ['#/settings', 'Settings', 'Lists and Dropbox', 'i-gear'],
     ['#/about', 'About', 'v' + CONFIG.version + ' · licence', 'i-info'],
   ];
@@ -254,7 +266,7 @@ function filterSelect(key, listKey, all) {
 }
 function setsPage() {
   const q = ui.q.trim().toLowerCase();
-  const all = Object.entries(sets());
+  const all = ui.status === SOLD ? Object.entries(sets()) : owned();
   const rows = all.filter(([, s]) =>
     (!ui.status || s.status === ui.status) &&
     (!ui.location || (ui.location === '__none' ? !s.location : s.location === ui.location)) &&
@@ -292,39 +304,19 @@ function pick(field, listKey, text, s) {
 }
 const text = (field, label, s, extra = '') => `<label>${label}<input id="f-${field}" data-f="${field}" value="${esc(s[field])}" ${extra}></label>`;
 
+const fixed = (label, value) => `<label>${label}<input value="${esc(value)}" disabled></label>`;
+const dateField = (field, label, s) => `<label>${label}<input type="date" id="f-${field}" data-f="${field}" value="${esc(s[field])}"></label>`;
+
 function setPage(id) {
   const s = sets()[id];
   if (!s) return `<p class="empty">${state.loaded ? 'This set does not exist (it may have been deleted).' : 'Loading…'}</p><p><a href="#/sets">Back to my sets</a></p>`;
+  const sealed = isSealed(s), sold = isSold(s), forSale = s.status === FOR_SALE;
   const parts = s.missing || [], m = missingOf(s);
   const rest = [...(s.restorations || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const restCost = rest.reduce((a, r) => a + num(r.cost), 0);
-  return `<section class="detail" data-set="${esc(id)}">
-    <div class="head"><a href="#/sets" class="back">← My sets</a><h1>${esc(setTitle(s))}</h1>${statusTag(s.status)}</div>
-    <div class="cols">
-      <div class="col">
-        ${photoBox(s, 'ph big')}
-        <div class="row2"><label class="filebtn">${s.photo ? 'Change photo' : 'Add photo'}<input type="file" id="f-photo" accept="image/*"></label>
-        ${s.photo ? '<button id="photo-del">Remove photo</button>' : ''}</div>
-        <h2>Details</h2>
-        <p class="catinfo">${s.catalogNum
-          ? `Catalog: <a href="https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/" target="_blank" rel="noopener">${esc(s.catalogNum)} on Rebrickable</a>${s.subtheme ? ` · Subtheme: ${esc(s.subtheme)}` : ''}`
-          : 'Not linked to the catalog.'}
-          <a href="#/add/${encodeURIComponent(id)}">${s.catalogNum ? 'Change' : 'Find in catalog'}</a></p>
-        <div class="f2">${text('number', 'Set number', s, 'inputmode="numeric" placeholder="e.g. 6080"')}${text('year', 'Year', s, 'inputmode="numeric"')}</div>
-        ${text('name', 'Name', s)}
-        ${text('pieces', 'Pieces', s, 'inputmode="numeric"')}
-        <div class="f2">${pick('theme', 'themes', 'Theme', s)}${pick('location', 'locations', 'Storage location', s)}</div>
-        <div class="f2">${text('price', 'Price paid (€)', s, 'inputmode="decimal"')}${text('acquired', 'Acquired (where / when)', s)}</div>
-        <h2>Status</h2>
-        <div class="f2">${pick('status', 'status', 'Collection status', s)}${pick('physical', 'physical', 'Physical state', s)}</div>
-        <div class="f2">${pick('condition', 'condition', 'Parts condition', s)}${pick('stickers', 'stickers', 'Stickers', s)}</div>
-        <h2>Box &amp; instructions</h2>
-        <div class="f2">${pick('box', 'box', 'Box', s)}${pick('boxCond', 'paperCondition', 'Box condition', s)}</div>
-        <div class="f2">${pick('instructions', 'instructions', 'Instructions', s)}${pick('instrCond', 'paperCondition', 'Instructions condition', s)}</div>
-        <label>Notes<textarea id="f-notes" data-f="notes">${esc(s.notes)}</textarea></label>
-        <p class="note">Changes are saved automatically.</p>
-      </div>
-      <div class="col">
+  const restCost = restCostOf(s);
+  const profit = profitOf(s);
+
+  const partsBlock = `
         <h2>Missing parts <small>${parts.length ? (m ? m + ' to find' : 'all found') : ''}</small></h2>
         ${parts.map(p => { const done = (+p.have || 0) >= (+p.need || 0); return `<div class="prow${done ? ' done' : ''}">
           <span class="pn"><b>${esc(p.code || '—')}</b> ${esc(p.color)}${p.desc ? ' — ' + esc(p.desc) : ''}</span>
@@ -339,28 +331,110 @@ function setPage(id) {
           <label>Description (optional)<input id="p-desc" placeholder="e.g. Brick 2×4"></label>
           <button class="pri">Add missing part</button>
         </form>
-        <p class="note">Use + and − to record how many you have found; the row is crossed out when complete.</p>
+        <p class="note">Use + and − to record how many you have found; the row is crossed out when complete.</p>`;
 
+  const restBlock = `
         <h2>Restoration log <small>${restCost ? money(restCost) + ' spent' : ''}</small></h2>
         ${rest.map(r => `<div class="rlog"><span><b>${esc(labelOf('restoreTypes', r.type) || 'Work')}</b> · ${fmtDate(r.date)}${r.cost ? ' · ' + money(num(r.cost)) : ''}${r.note ? '<br>' + esc(r.note) : ''}</span>
           <button class="x" data-rest-del="${esc(r.id)}" aria-label="Delete entry">✕</button></div>`).join('') || '<p class="note">No work recorded yet.</p>'}
-        <form class="addbox" id="add-rest">
+        ${sold ? '' : `<form class="addbox" id="add-rest">
           <div class="f3"><label>Work<select id="r-type">${list('restoreTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
           <label>Date<input id="r-date" type="date" value="${today()}"></label>
           <label>Cost (€)<input id="r-cost" inputmode="decimal"></label></div>
           <label>Note<input id="r-note" placeholder="e.g. Washed in lukewarm water, air dried"></label>
           <button class="pri">Add to log</button>
-        </form>
+        </form>`}`;
+
+  const saleBlock = sold ? `
+        <h2>Sale</h2>
+        <div class="f2">${text('salePrice', 'Sale price (€)', s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
+        ${text('soldTo', 'Sold to / where', s, 'placeholder="e.g. eBay, a friend"')}
+        <table class="pl">
+          <tr><td>Purchase price${UNPAID.includes(s.acquisition) ? ' (' + esc(labelOf('acquisition', s.acquisition)) + ')' : ''}</td><td>${money(paidOf(s))}</td></tr>
+          <tr><td>Restoration costs</td><td>${money(restCost)}</td></tr>
+          <tr class="sum"><td>Total cost</td><td>${money(paidOf(s) + restCost)}</td></tr>
+          <tr><td>Sale price</td><td>${money(num(s.salePrice))}</td></tr>
+          <tr class="sum"><td>Profit</td><td class="${profit >= 0 ? 'pos' : 'neg'}">${signed(profit)}</td></tr>
+        </table>`
+    : forSale ? `
+        <h2>For sale</h2>
+        <div class="f2">${text('askingPrice', 'Asking price (€)', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(paidOf(s) + restCost))}" disabled></label></div>` : '';
+
+  return `<section class="detail" data-set="${esc(id)}">
+    <div class="head"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← ${sold ? 'Sold' : 'My sets'}</a><h1>${esc(setTitle(s))}</h1>${statusTag(s.status)}</div>
+    <div class="cols">
+      <div class="col">
+        ${photoBox(s, 'ph big')}
+        <div class="row2"><label class="filebtn">${s.photo ? 'Change photo' : 'Add photo'}<input type="file" id="f-photo" accept="image/*"></label>
+        ${s.photo ? '<button id="photo-del">Remove photo</button>' : ''}</div>
+        <h2>Details</h2>
+        <p class="catinfo">${s.catalogNum
+          ? `Catalog: <a href="https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/" target="_blank" rel="noopener">${esc(s.catalogNum)} on Rebrickable</a>${s.subtheme ? ` · Subtheme: ${esc(s.subtheme)}` : ''}`
+          : 'Not linked to the catalog.'}
+          <a href="#/add/${encodeURIComponent(id)}">${s.catalogNum ? 'Change' : 'Find in catalog'}</a></p>
+        <div class="f2">${text('number', 'Set number', s, 'inputmode="numeric" placeholder="e.g. 6080"')}${text('year', 'Year', s, 'inputmode="numeric"')}</div>
+        ${text('name', 'Name', s)}
+        <div class="f2">${text('pieces', 'Pieces', s, 'inputmode="numeric"')}${pick('theme', 'themes', 'Theme', s)}</div>
+        ${sold ? '' : `<div class="f2">${pick('location', 'locations', 'Storage location', s)}<span></span></div>`}
+        <h2>Acquisition</h2>
+        <div class="f2">${pick('acquisition', 'acquisition', 'How acquired', s)}${UNPAID.includes(s.acquisition) ? fixed('Price paid', 'None') : text('price', 'Price paid (€)', s, 'inputmode="decimal"')}</div>
+        <div class="f2">${text('acquiredFrom', 'From / where', s, 'placeholder="Shop, fair, or who gave it"')}${dateField('acquiredDate', 'Date acquired', s)}</div>
+        <h2>Status</h2>
+        <div class="f2">${pick('status', 'status', 'Collection status', s)}${sealed ? fixed('Physical state', 'Sealed in box') : pick('physical', 'physical', 'Physical state', s)}</div>
+        <div class="f2">${sealed ? fixed('Parts condition', 'New, in bags') : pick('condition', 'condition', 'Parts condition', s)}${sealed ? fixed('Stickers', labelOf('stickers', 'unapplied') || 'Not applied') : pick('stickers', 'stickers', 'Stickers', s)}</div>
+        <h2>Box &amp; instructions</h2>
+        <div class="f2">${sealed ? fixed('Box', labelOf('box', 'yes') || 'Yes') : pick('box', 'box', 'Box', s)}${pick('boxCond', 'paperCondition', 'Box condition', s)}</div>
+        <div class="f2">${sealed ? fixed('Instructions', labelOf('instructions', 'yes') || 'Yes') : pick('instructions', 'instructions', 'Instructions', s)}${sealed ? fixed('Instructions condition', 'Inside the box') : pick('instrCond', 'paperCondition', 'Instructions condition', s)}</div>
+        ${sealed ? '<p class="note">Some fields are fixed because the set is sealed.</p>' : ''}
+        <label>Notes<textarea id="f-notes" data-f="notes">${esc(s.notes)}</textarea></label>
+        <p class="note">Changes are saved automatically.</p>
+      </div>
+      <div class="col">
+        ${saleBlock}
+        ${sealed ? '<h2>Parts and restoration</h2><p class="note">A sealed set has no missing parts or restorations. Change the status to record them.</p>'
+          : sold ? (rest.length ? restBlock : '')
+          : partsBlock + restBlock}
         <div class="danger"><button class="x" id="set-del">Delete this set</button></div>
       </div>
     </div>
   </section>`;
 }
 
+/* ================= sold ================= */
+let soldYear = '';
+function soldPage() {
+  const all = Object.entries(sets());
+  const sold = all.filter(([, s]) => isSold(s));
+  const forSale = all.filter(([, s]) => s.status === FOR_SALE).sort((a, b) => byNumber(a[1], b[1]));
+  const years = [...new Set(sold.map(([, s]) => String(s.saleDate || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  const rows = sold.filter(([, s]) => !soldYear || String(s.saleDate || '').startsWith(soldYear))
+    .sort((a, b) => String(b[1].saleDate || '').localeCompare(String(a[1].saleDate || '')));
+  const revenue = rows.reduce((a, [, s]) => a + num(s.salePrice), 0);
+  const profit = rows.reduce((a, [, s]) => a + profitOf(s), 0);
+  return `<section>
+    <div class="head"><h1>Sold</h1>
+      ${years.length ? `<select id="sold-year" aria-label="Year"><option value="">All years</option>${years.map(y => `<option${y === soldYear ? ' selected' : ''}>${y}</option>`).join('')}</select>` : ''}</div>
+    <div class="stats three">
+      <div class="stat"><b>${rows.length}</b><span>sets sold</span></div>
+      <div class="stat"><b>${money(revenue)}</b><span>revenue</span></div>
+      <div class="stat ${profit >= 0 ? 'good' : 'hot'}"><b>${signed(profit)}</b><span>profit</span></div>
+    </div>
+    ${rows.length ? `<div class="rows">${rows.map(([id, s]) => { const p = profitOf(s); return `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
+      <span><b>${esc(setTitle(s))}</b><span class="meta">${s.saleDate ? 'Sold ' + fmtDate(s.saleDate) : 'Sale date not set'}${s.soldTo ? ' · ' + esc(s.soldTo) : ''}</span></span>
+      <span class="money"><b>${money(num(s.salePrice))}</b><span class="${p >= 0 ? 'pos' : 'neg'}">${signed(p)}</span></span></a>`; }).join('')}</div>`
+      : '<p class="note">No sets sold yet. Set a set’s status to Sold to record the sale.</p>'}
+    <h2>For sale <small>${forSale.length || ''}</small></h2>
+    ${forSale.length ? `<div class="rows">${forSale.map(([id, s]) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
+      <span><b>${esc(setTitle(s))}</b><span class="meta">Cost so far ${esc(money(paidOf(s) + restCostOf(s)))}</span></span>
+      <span class="money"><b>${s.askingPrice ? esc(money(num(s.askingPrice))) : '—'}</b><span class="meta">asking</span></span></a>`).join('')}</div>`
+      : '<p class="note">Nothing for sale. Use the “For sale” status for sets you are selling.</p>'}
+  </section>`;
+}
+
 /* ================= parts to find ================= */
 function shopping() {
   const map = new Map();
-  for (const [id, s] of Object.entries(sets())) for (const p of s.missing || []) {
+  for (const [id, s] of Object.entries(sets())) for (const p of (isSealed(s) || isSold(s) ? [] : s.missing || [])) {
     const q = (+p.need || 0) - (+p.have || 0); if (q <= 0) continue;
     const k = (p.code || '').trim().toLowerCase() + '|' + (p.color || '').trim().toLowerCase();
     const e = map.get(k) || { code: p.code, color: p.color, desc: p.desc, q: 0, sets: [] };
@@ -402,7 +476,7 @@ function restorationsPage() {
 
 /* ================= storage locations ================= */
 function locationsPage() {
-  const all = Object.entries(sets());
+  const all = owned();
   const groups = [...list('locations').map(l => [l.id, l.label]), ['', 'No location']]
     .map(([lid, name]) => [lid, name, all.filter(([, s]) => (s.location || '') === lid || (!lid && s.location && !list('locations').some(l => l.id === s.location))).sort((a, b) => byNumber(a[1], b[1]))])
     .filter(([lid, , rows]) => lid || rows.length);
@@ -483,12 +557,41 @@ async function loadAccount() {
 function ask({ title, body, ok = 'OK', danger = false }) {
   return new Promise(res => {
     const d = $('#dlg');
-    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row2 end"><button value="cancel">Cancel</button><button value="ok" class="pri${danger ? ' danger-btn' : ''}">${esc(ok)}</button></div></form>`;
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${body}<div class="row2 end"><button type="button" id="dlg-cancel">Cancel</button><button value="ok" class="pri${danger ? ' danger-btn' : ''}">${esc(ok)}</button></div></form>`;
     d.onclose = () => res(d.returnValue === 'ok' ? d : null);
     d.returnValue = ''; d.showModal();
+    $('#dlg-cancel').onclick = () => d.close('cancel');
   });
 }
 
+// Status changes with built-in rules: sealed fixes box/instructions/stickers, sold asks for the sale.
+async function changeStatus(id, s, sel) {
+  const v = sel.value, prev = s.status || '';
+  if (v === SEALED) {
+    const np = (s.missing || []).length, nr = (s.restorations || []).length;
+    if (np || nr) {
+      const what = [np && `${np} missing ${np === 1 ? 'part' : 'parts'}`, nr && `${nr} restoration ${nr === 1 ? 'entry' : 'entries'}`].filter(Boolean).join(' and ');
+      const d = await ask({ title: 'Mark as sealed?', ok: 'Mark as sealed',
+        body: `<p>This set has ${what} recorded. A sealed set does not use them.</p>
+          <label class="chk"><input type="checkbox" id="drop-extra"> Delete them (otherwise they are kept, hidden)</label>` });
+      if (!d) { sel.value = prev; return; }
+      if ($('#drop-extra', d).checked) { s.missing = []; s.restorations = []; }
+    }
+    s.box = 'yes'; s.instructions = 'yes'; s.stickers = 'unapplied';
+  }
+  if (v === SOLD) {
+    const d = await ask({ title: 'Record the sale', ok: 'Mark as sold',
+      body: `<p>The set leaves the collection and moves to Sold.</p>
+        <label>Sale price (€)<input id="sd-price" inputmode="decimal" value="${esc(s.salePrice || s.askingPrice || '')}"></label>
+        <label>Sale date<input id="sd-date" type="date" value="${esc(s.saleDate || today())}"></label>
+        <label>Sold to / where<input id="sd-to" value="${esc(s.soldTo || '')}" placeholder="e.g. eBay, a friend"></label>` });
+    if (!d) { sel.value = prev; return; }
+    s.salePrice = $('#sd-price', d).value.trim(); s.saleDate = $('#sd-date', d).value; s.soldTo = $('#sd-to', d).value.trim();
+  }
+  s.status = v;
+  store.changed(id);
+  if (v === SOLD) toast('Moved to Sold');
+}
 /* ================= actions ================= */
 function addSet() {
   const id = uid();
@@ -510,6 +613,8 @@ view.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.flt && t.dataset.flt !== 'q') { ui[t.dataset.flt] = t.value; render(); return; }
   const id = currentSetId(), s = id && sets()[id];
+  if (t.id === 'sold-year') { soldYear = t.value; render(); return; }
+  if (s && t.dataset.f === 'status') { await changeStatus(id, s, t); return; }
   if (s && t.dataset.f) { s[t.dataset.f] = t.value.trim(); store.changed(id); return; }
   if (s && t.id === 'f-photo' && t.files[0]) {
     t.disabled = true; toast('Uploading photo…');

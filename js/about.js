@@ -1,8 +1,19 @@
 // Release notes and licence shown on the About page. Newest release first.
 export const RELEASES = [
   {
+    version: '0.2.0',
+    date: '26 Dec 2026',
+    notes: [
+      'Sealed sets: box, instructions and stickers fixed automatically; parts condition, missing parts and restorations not needed',
+      'How a set was acquired (bought, gift, trade, inherited, found), where from and when; price only when paid',
+      'New “For sale” status with asking price',
+      'Sold sets leave the collection and move to a new Sold section, with sale price, date, buyer and profit',
+      'Spending totals count only what you paid',
+    ],
+  },
+  {
     version: '0.1.0',
-    date: 'in development',
+    date: '26 Dec 2026',
     notes: [
       'Dashboard with key numbers, shortcuts, notes and a news panel',
       'Current date and time, and when Dropbox was last updated',
