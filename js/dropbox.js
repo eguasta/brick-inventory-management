@@ -30,11 +30,12 @@ const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
 const randomString = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a).slice(0, n); };
 
 // Step 1: send the user to Dropbox to approve access.
-export async function link() {
+// purpose 'updater': get a token for the nightly price updater instead of linking this device.
+export async function link(purpose = 'device') {
   if (!appKey()) throw new DbxError('config', 'The Dropbox App key is missing.');
   const verifier = randomString(64);
   const state = randomString(16);
-  sessionStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, state }));
+  sessionStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, state, purpose }));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const u = new URL('https://www.dropbox.com/oauth2/authorize');
   const params = {
@@ -69,6 +70,7 @@ export async function handleRedirect() {
   clean();
   if (!r.ok) throw new DbxError('auth', 'Dropbox login failed (' + r.status + ').');
   const j = await r.json();
+  if (saved.purpose === 'updater') return { updater: j.refresh_token };   // this device's own link is unchanged
   writeToken({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in - 60) * 1000 });
   return true;
 }

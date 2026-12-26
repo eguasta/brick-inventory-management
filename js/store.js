@@ -19,6 +19,7 @@ export const LIST_DEFS = [
   { key: 'acquisition', label: 'How acquired' },
   { key: 'locations', label: 'Storage locations' },
   { key: 'restoreTypes', label: 'Restoration types' },
+  { key: 'costTypes', label: 'Cost types' },
   { key: 'themes', label: 'Themes' },
 ];
 
@@ -48,28 +49,60 @@ export const DEFAULT_LISTS = {
     ['cleaning', 'Cleaning'], ['retrobright', 'Retrobrighting'], ['replacement', 'Part replacement'],
     ['repair', 'Repair'], ['stickers', 'Stickers'], ['paper', 'Box / instructions'], ['other', 'Other'],
   ]),
+  costTypes: items([['shipping', 'Shipping'], ['parts', 'Replacement parts'], ['display', 'Display / storage'], ['other', 'Other']]),
   themes: items([
     ['city', 'City'], ['castle', 'Castle'], ['space', 'Space'], ['pirates', 'Pirates'], ['technic', 'Technic'],
     ['star-wars', 'Star Wars'], ['creator', 'Creator'], ['other', 'Other'],
   ]),
 };
 
+// Settings shared by every device (synced through inventory.json).
+export const DEFAULT_SETTINGS = {
+  prices: { region: 'europe', vat: 'Y' },
+  // Valuation adjustments in percent, applied to the used market price.
+  valuation: {
+    noBox: 15, boxFront: 8, boxDamaged: 5, noInstr: 10, instrCopy: 7, instrDamaged: 3,
+    missingWeight: 2, maxMissing: 60,
+    condition: { excellent: 0, good: 5, worn: 15, yellowed: 25 },
+  },
+  look: { theme: 'classic', accent: '', font: 'rubik', size: 'normal', mode: 'auto' },
+};
+
 const fresh = () => ({
-  app: 'brick-inventory-management', schema: 2,
-  lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, notes: {}, deleted: {},
+  app: 'brick-inventory-management', schema: 3,
+  lists: structuredClone(DEFAULT_LISTS), listsUpdated: 0, sets: {}, notes: {}, wishlist: {}, deleted: {},
+  settings: structuredClone(DEFAULT_SETTINGS), settingsUpdated: 0,
 });
+
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+// Keeps the saved values and adds defaults that are new in this version.
+function deepFill(base, v) {
+  if (!isObj(base)) return v === undefined || v === null ? base : v;
+  const out = { ...(isObj(v) ? v : {}) };
+  for (const k of Object.keys(base)) out[k] = deepFill(base[k], out[k]);
+  return out;
+}
 
 function normalize(d) {
   d = d && typeof d === 'object' ? d : {};
   const f = fresh();
-  const out = { ...f, ...d, lists: { ...f.lists, ...(d.lists || {}) }, sets: d.sets || {}, notes: d.notes || {}, deleted: d.deleted || {} };
+  const out = {
+    ...f, ...d, lists: { ...f.lists, ...(d.lists || {}) },
+    sets: d.sets || {}, notes: d.notes || {}, wishlist: d.wishlist || {}, deleted: d.deleted || {},
+    settings: deepFill(DEFAULT_SETTINGS, d.settings),
+  };
   for (const k of Object.keys(f.lists)) if (!Array.isArray(out.lists[k])) out.lists[k] = f.lists[k];
   return migrate(out);
 }
 
-// Upgrades data saved by older versions (schema 1 -> 2).
+// Upgrades data saved by older versions (schema 1 -> 2 -> 3).
+// Schema 3 only adds new parts (costs, wishlist, settings), filled in by normalize().
 function migrate(d) {
-  if ((d.schema || 1) >= 2) return d;
+  if ((d.schema || 1) < 2) migrate2(d);
+  d.schema = 3;
+  return d;
+}
+function migrate2(d) {
   const st = d.lists.status;
   if (!st.some(x => x.id === 'for-sale')) {
     const i = st.findIndex(x => x.id === 'sold');
@@ -80,15 +113,13 @@ function migrate(d) {
     delete s.acquired;
     if (!s.acquisition && s.price) s.acquisition = 'bought';
   }
-  d.schema = 2;
-  return d;
 }
 
 // Newest version of each set and note wins; deletions win over older edits; newest lists win.
 export function merge(a, b) {
   const out = normalize({ ...b, deleted: { ...(b.deleted || {}) } });
   for (const [id, t] of Object.entries(a.deleted || {})) if (!(out.deleted[id] >= t)) out.deleted[id] = t;
-  for (const kind of ['sets', 'notes']) {
+  for (const kind of ['sets', 'notes', 'wishlist']) {
     out[kind] = {};
     for (const id of new Set([...Object.keys(a[kind] || {}), ...Object.keys(b[kind] || {})])) {
       const x = a[kind]?.[id], y = b[kind]?.[id];
@@ -98,6 +129,7 @@ export function merge(a, b) {
     }
   }
   if ((a.listsUpdated || 0) > (b.listsUpdated || 0)) { out.lists = a.lists; out.listsUpdated = a.listsUpdated; }
+  if ((a.settingsUpdated || 0) > (b.settingsUpdated || 0)) { out.settings = normalize(a).settings; out.settingsUpdated = a.settingsUpdated; }
   return out;
 }
 
@@ -114,7 +146,8 @@ function fail(e) {
 }
 
 function keepLocal() {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data: state.data, rev: state.rev, modified: state.modified, dirty: state.dirty })); } catch {}
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data: state.data, rev: state.rev, modified: state.modified, dirty: state.dirty })); }
+  catch (e) { console.warn('Could not keep the local copy:', e.message); }
 }
 export function restoreLocal() {
   try {
@@ -124,7 +157,8 @@ export function restoreLocal() {
   return false;
 }
 export async function clearLocal() {
-  try { localStorage.removeItem(CACHE_KEY); } catch {}
+  try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem(PRICES_KEY); } catch {}
+  prices.data = null; prices.checked = 0;
   try { await caches.delete(PHOTO_CACHE); } catch {}
   Object.assign(state, { data: fresh(), rev: null, modified: null, dirty: false, loaded: false });
   emit('data');
@@ -167,11 +201,33 @@ function schedule(ms = 2000) { clearTimeout(timer); timer = setTimeout(flush, ms
 
 // Call after changing state.data. Pass the id of the set (or note) that changed.
 export function changed(id) {
-  const item = id && (state.data.sets[id] || state.data.notes[id]);
+  const item = id && (state.data.sets[id] || state.data.notes[id] || state.data.wishlist[id]);
   if (item) item.updated = Date.now();
   state.dirty = true; keepLocal(); setSync('pending'); emit('data'); schedule();
 }
 export function listsChanged() { state.data.listsUpdated = Date.now(); changed(); }
+export function settingsChanged() { state.data.settingsUpdated = Date.now(); changed(); }
+
+/* ---------- market prices: /prices.json, written every night by the price updater ---------- */
+export const PRICES_FILE = '/prices.json';
+const PRICES_KEY = 'bim.prices';
+export const prices = { data: null, checked: 0 };
+try { prices.data = JSON.parse(localStorage.getItem(PRICES_KEY)) || null; } catch {}
+
+// Reads prices.json at most every 30 minutes (it changes once a night).
+export async function loadPrices(force = false) {
+  if (!dbx.isLinked() || (!force && Date.now() - prices.checked < 30 * 60e3)) return;
+  prices.checked = Date.now();
+  try {
+    const f = await dbx.download(PRICES_FILE);
+    if (!f) return;
+    const d = JSON.parse(await f.blob.text());
+    if (JSON.stringify(d) === JSON.stringify(prices.data)) return;
+    prices.data = d;
+    try { localStorage.setItem(PRICES_KEY, JSON.stringify(d)); } catch {}
+    emit('data');
+  } catch {}
+}
 
 export async function flush() {
   clearTimeout(timer);

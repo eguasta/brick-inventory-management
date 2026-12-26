@@ -1,27 +1,32 @@
 # Brick Inventory Management
 
 A small web app to manage a collection of brick sets: missing parts, restorations,
-box and instructions, storage locations. Works on desktop and phone, and can be installed
-to the home screen.
+box and instructions, storage locations, costs and value, a wishlist. Works on desktop and
+phone, and can be installed to the home screen.
 
-**Your data stays in your own Dropbox**: one file, `inventory.json`, plus a `photos/` folder,
+**Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-Version: 0.1.0
+The current version and the release notes are on the app's **About** page.
 
-## Features (v0.1)
+## Features
 
 - Dashboard with key numbers, shortcuts to every section, notes and a news panel
 - Current date and time, and when the data was last saved to Dropbox
 - Set catalog (about 29,000 sets from Rebrickable, updated weekly by a GitHub Action):
   search by number or name and fill in name, year, theme, pieces and picture
-- Sets: number, name, year, theme, price, where/when acquired, notes, photo
-- Status: collection status (with colours), physical state, parts condition, stickers
-- Box and instructions: present or not, and condition
-- Missing parts per set, with found/needed counters
+- Sets: status, physical state, parts condition, stickers, box and instructions with condition,
+  storage location, how acquired, photo, notes; required fields when a set is created
+- Sealed sets: box, instructions and stickers fixed; no missing parts or restorations
+- Missing parts per set, and one combined list of parts to find with BrickLink links
 - Restoration log per set, and an overview of all restorations
-- Parts to find: all missing parts across sets in one list, with BrickLink links
-- Storage locations: where every set is kept
+- Costs per set (purchase, restorations, shipping, replacement parts, …)
+- Market prices from the BrickLink price guide (for sale now and sold in the last 6 months,
+  new and used: minimum, average, maximum), updated every night
+- Estimated value of every set and of the whole collection, with adjustable rules
+- Wishlist: compare the price you are offered with the market
+- For sale and Sold: asking price, sale price, profit
+- Appearance: colour theme, accent colour, font, text size, light or dark
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
 - Automatic saving to Dropbox, merging changes made on two devices at the same time
 - Opens offline with the last synced copy
@@ -47,47 +52,92 @@ Repository **Settings → Pages → Deploy from a branch → main / (root)**.
 Open the address on each device and press **Link Dropbox**. On a phone, use the browser's
 **Add to Home Screen** to install it.
 
+### 4. Market prices (optional)
+
+A GitHub Action (`.github/workflows/prices.yml`, every night at 02:15 UTC, or by hand with
+**Run workflow**) reads the set numbers of your collection and wishlist from Dropbox, gets the
+prices and writes `prices.json` back to your Dropbox. Prices never go into this repository, and
+the public workflow log shows only counts. It needs these **repository secrets**
+(Settings → Secrets and variables → Actions):
+
+| Secret | Where to get it |
+|---|---|
+| `DROPBOX_REFRESH_TOKEN` | In the app: **Settings → Prices → Create a Dropbox token for the price updater** |
+| `BRICKLINK_CONSUMER_KEY`, `BRICKLINK_CONSUMER_SECRET`, `BRICKLINK_TOKEN`, `BRICKLINK_TOKEN_SECRET` | bricklink.com → My BrickLink → Account → API (register as API consumer, then create an access token with IP address `0.0.0.0` so it works from GitHub) |
+| `BRICKSET_API_KEY` (optional, retail prices) | <https://brickset.com/tools/webservices/requestkey> |
+
+With the GitHub CLI: `gh secret set BRICKLINK_CONSUMER_KEY` (and so on) asks for each value.
+
 ## Project structure
 
 ```
-index.html            page shell
-styles.css            styles
-js/app.js             screens and interactions
-js/store.js           data model, saving, merging, photos
-js/dropbox.js         Dropbox login (OAuth PKCE) and file API
-js/config.js          app key and version
-sw.js                 offline support
-manifest.webmanifest  install on home screen
+index.html                  page shell
+styles.css                  styles
+js/app.js                   screens and interactions
+js/store.js                 data model, saving, merging, photos, prices file
+js/value.js                 costs and valuation
+js/look.js                  themes, fonts, light/dark
+js/catalog.js               set catalog search
+js/dropbox.js               Dropbox login (OAuth PKCE) and file API
+js/config.js                app key and version
+js/about.js                 release notes and licence
+catalog/sets.json           set catalog (built by .github/workflows/catalog.yml)
+scripts/build_catalog.py    builds the catalog from Rebrickable
+scripts/update_prices.py    nightly price updater (.github/workflows/prices.yml)
+sw.js                       offline support
+manifest.webmanifest        install on home screen
 ```
 
 ## Data format
 
-`inventory.json`:
+`inventory.json` (schema 3):
 
 ```json
 {
   "app": "brick-inventory-management",
-  "schema": 1,
+  "schema": 3,
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
+  "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
+                "look": { "theme": "classic", "accent": "", "font": "rubik", "size": "normal", "mode": "auto" } },
+  "settingsUpdated": 0,
   "sets": {
     "<id>": {
-      "number": "6080", "name": "King's Castle", "year": "1984", "theme": "castle",
-      "status": "incomplete", "physical": "built", "condition": "good", "stickers": "applied",
-      "box": "yes", "boxCond": "good", "instructions": "yes", "instrCond": "mint",
-      "location": "<location id>", "price": "120", "acquired": "Flea market, 2024", "notes": "",
-      "photo": "/photos/<id>-<time>.jpg",
+      "number": "6080", "catalogNum": "6080-1", "name": "King's Castle", "year": "1984", "theme": "castle",
+      "pieces": 767, "status": "incomplete", "physical": "built", "condition": "good", "stickers": "applied",
+      "box": "yes", "boxCond": "good", "instructions": "yes", "instrCond": "mint", "location": "<location id>",
+      "acquisition": "bought", "price": "120", "acquiredFrom": "Flea market", "acquiredDate": "2024-05-01",
+      "manualValue": "", "notes": "", "photo": "/photos/<id>-<time>.jpg",
       "missing": [{ "id": "…", "code": "3001", "color": "Red", "desc": "Brick 2x4", "need": 2, "have": 0 }],
       "restorations": [{ "id": "…", "type": "cleaning", "date": "2026-12-26", "cost": 5, "note": "" }],
+      "costs": [{ "id": "…", "type": "shipping", "amount": 12, "date": "2026-12-01", "note": "" }],
       "created": 0, "updated": 0
     }
   },
+  "wishlist": { "<id>": { "catalogNum": "6086-1", "name": "…", "cond": "U", "offer": "180", "maxPrice": "", "seller": "" } },
+  "notes": { "<id>": { "text": "…", "done": false, "created": 0, "updated": 0 } },
   "deleted": { "<id>": 0 }
+}
+```
+
+`prices.json` (written by the price updater, read-only for the app):
+
+```json
+{
+  "updated": "2026-12-27T02:20:00Z", "currency": "EUR", "region": "europe", "vat": "Y",
+  "sets": {
+    "6080-1": {
+      "at": "…",
+      "stock": { "N": { "min": 0, "avg": 0, "max": 0, "qavg": 0, "lots": 0, "qty": 0 }, "U": { "…": 0 } },
+      "sold":  { "N": { "…": 0 }, "U": { "…": 0 } },
+      "rrp": { "DE": 99.9, "UK": 79.99, "US": 99.99 }, "rrpAt": "…"
+    }
+  }
 }
 ```
 
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Set catalog data and images by [Rebrickable](https://rebrickable.com).
+Market prices from the [BrickLink](https://www.bricklink.com) price guide; retail prices from [Brickset](https://brickset.com).
 LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this app.
-

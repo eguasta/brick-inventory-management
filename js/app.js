@@ -3,6 +3,8 @@ import * as dbx from './dropbox.js';
 import * as store from './store.js';
 import * as cat from './catalog.js';
 import { RELEASES, LICENSE_NAME, LICENSE_TEXT } from './about.js';
+import * as val from './value.js';
+import { applyLook, THEMES, FONTS } from './look.js';
 
 const { state } = store;
 const $ = (s, r = document) => r.querySelector(s);
@@ -23,9 +25,11 @@ const UNPAID = ['gift', 'inherited', 'found'];                 // acquisitions w
 const isSealed = s => s.status === SEALED;
 const isSold = s => s.status === SOLD;
 const owned = () => Object.entries(sets()).filter(([, s]) => !isSold(s));   // the collection: everything not sold
-const paidOf = s => UNPAID.includes(s.acquisition) ? 0 : num(s.price);
-const restCostOf = s => (s.restorations || []).reduce((a, r) => a + num(r.cost), 0);
-const profitOf = s => num(s.salePrice) - paidOf(s) - restCostOf(s);
+const { paidOf, restCostOf, extraCostOf, totalCostOf } = val;
+const profitOf = s => num(s.salePrice) - totalCostOf(s);
+const settings = () => state.data.settings;
+const pricesData = () => store.prices.data;
+const estimateOf = s => val.estimate(s, pricesData(), settings(), missingOf(s));
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + money(Math.abs(n));
 const missingOf = s => isSealed(s) || isSold(s) ? 0 : (s.missing || []).reduce((a, p) => a + Math.max(0, (+p.need || 0) - (+p.have || 0)), 0);
 const setTitle = s => [s.number, s.name].filter(Boolean).join(' · ') || 'Untitled set';
@@ -81,13 +85,15 @@ function render() {
   pendingRender = false;
   const active = document.activeElement?.id;
   const r = route();
-  document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === (r.name === 'set' ? 'sets' : r.name) ? 'page' : 'false'));
+  const navName = { set: 'sets', wishadd: 'wishlist' }[r.name] || r.name;
+  document.querySelectorAll('#nav a').forEach(a => a.setAttribute('aria-current', a.dataset.r === navName ? 'page' : 'false'));
   if (!dbx.isLinked()) { $('#nav').hidden = true; view.innerHTML = connectPage(); return; }
   $('#nav').hidden = false;
-  const pages = { home, about: aboutPage, add: addPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage, locations: locationsPage, sold: soldPage, settings: settingsPage };
+  const pages = { home, about: aboutPage, add: addPage, wishadd: wishAddPage, sets: setsPage, set: setPage, parts: partsPage, restorations: restorationsPage,
+    locations: locationsPage, sold: soldPage, value: valuePage, wishlist: wishlistPage, settings: settingsPage };
   view.innerHTML = (pages[r.name] || home)(r.arg);
   hydratePhotos();
-  if (r.name === 'add') { renderCatalogResults(); prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
+  if (r.name === 'add' || r.name === 'wishadd') { renderCatalogResults(); prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
   if (r.name === 'settings') loadAccount();
   if (active) { const el = document.getElementById(active); if (el) el.focus({ preventScroll: true }); }
 }
@@ -142,20 +148,24 @@ function home() {
   const n = id => all.filter(s => s.status === id).length;
   const missing = all.reduce((a, s) => a + missingOf(s), 0);
   const restoring = n('restoring');
-  const spent = all.reduce((a, s) => a + paidOf(s) + restCostOf(s), 0);
+  const spent = all.reduce((a, s) => a + totalCostOf(s), 0);
+  const worth = all.reduce((a, s) => a + (estimateOf(s)?.value || 0), 0);
+  const wish = Object.keys(state.data.wishlist || {}).length;
   const sold = Object.values(sets()).filter(isSold);
   const recent = Object.entries(sets()).sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0)).slice(0, 5);
   const stats = [
     [all.length, 'sets'], [n('complete') + n('sealed'), 'complete'], [restoring, 'in restoration'],
-    [missing, 'missing parts', missing > 0], [money(spent) || money(0), 'spent'],
+    [missing, 'missing parts', missing > 0], [money(spent) || money(0), 'spent'], [worth ? money(worth) : '—', 'estimated value'],
   ];
   const tiles = [
     ['#/sets', 'My sets', `${all.length} in the collection`, 'i-sets'],
     ['#/parts', 'Parts to find', missing ? `${missing} missing` : 'Nothing missing', 'i-parts'],
     ['#/restorations', 'Restorations', restoring ? `${restoring} in progress` : 'None in progress', 'i-tools'],
     ['#/locations', 'Storage', `${list('locations').length} locations`, 'i-pin'],
+    ['#/value', 'Value', worth ? money(worth) + ' estimated' : 'Costs and prices', 'i-chart'],
+    ['#/wishlist', 'Wishlist', wish ? `${wish} ${wish === 1 ? 'set' : 'sets'} wanted` : 'Sets to buy', 'i-star'],
     ['#/sold', 'Sold', sold.length ? `${sold.length} sold · ${signed(sold.reduce((a, s) => a + profitOf(s), 0))}` : n(FOR_SALE) ? `${n(FOR_SALE)} for sale` : 'Nothing sold', 'i-tag'],
-    ['#/settings', 'Settings', 'Lists and Dropbox', 'i-gear'],
+    ['#/settings', 'Settings', 'Lists, prices, look', 'i-gear'],
     ['#/about', 'About', 'v' + CONFIG.version + ' · licence', 'i-info'],
   ];
   return `<section class="dash">
@@ -203,8 +213,17 @@ function notesBlock() {
 let catQuery = '', catError = '';
 function prepareCatalog() {
   if (cat.catalog() || catError) return;
-  cat.loadCatalog().then(() => { if (route().name === 'add') renderCatalogResults(); })
-    .catch(e => { catError = e.message; if (route().name === 'add') renderCatalogResults(); });
+  const onPage = () => ['add', 'wishadd'].includes(route().name);
+  cat.loadCatalog().then(() => { if (onPage()) renderCatalogResults(); })
+    .catch(e => { catError = e.message; if (onPage()) renderCatalogResults(); });
+}
+function wishAddPage() {
+  return `<section class="addpage">
+    <div class="head"><a class="back" href="#/wishlist">← Wishlist</a><h1>Add to the wishlist</h1></div>
+    <input id="cat-q" type="search" placeholder="Set number or name, e.g. 6080 or castle" value="${esc(catQuery)}" aria-label="Search the catalog" autocomplete="off">
+    <div id="cat-res" class="catres"></div>
+    <p class="note">Prices for new wishlist sets are fetched in the next nightly price update.</p>
+  </section>`;
 }
 function addPage(linkTo) {
   const target = linkTo && sets()[linkTo];
@@ -226,12 +245,13 @@ function renderCatalogResults() {
   if (!q) { box.innerHTML = `<p class="note">${cat.catalog().sets.length.toLocaleString()} sets in the catalog. Start typing to search.</p>`; return; }
   const res = cat.search(q);
   const owned = new Set(Object.values(sets()).map(s => s.catalogNum).filter(Boolean));
+  const wanted = new Set(Object.values(state.data.wishlist || {}).map(w => w.catalogNum));
   box.innerHTML = res.length ? res.map(r => {
     const [main] = cat.themePath(r[3]), img = cat.imageUrl(r);
     return `<button class="catrow" data-cat="${esc(r[0])}">
       <span class="thumb">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ph-num">${esc(r[0])}</span>`}</span>
       <span><b>${esc(r[0])} · ${esc(r[1])}</b><span class="meta">${[r[2], main, r[4] ? r[4] + ' pieces' : ''].filter(Boolean).map(esc).join(' · ')}</span></span>
-      ${owned.has(r[0]) ? '<span class="tag soft">In collection</span>' : ''}</button>`;
+      ${owned.has(r[0]) ? '<span class="tag soft">In collection</span>' : wanted.has(r[0]) ? '<span class="tag soft">On wishlist</span>' : ''}</button>`;
   }).join('') : '<p class="note">No sets found.</p>';
 }
 function themeIdFor(label) {
@@ -308,6 +328,60 @@ const text = (field, label, s, extra = '') => `<label>${label}<input id="f-${fie
 const fixed = (label, value) => `<label>${label}<input value="${esc(value)}" disabled></label>`;
 const dateField = (field, label, s) => `<label>${label}<input type="date" id="f-${field}" data-f="${field}" value="${esc(s[field])}"></label>`;
 
+/* ---- costs, market prices and valuation ---- */
+const REGIONS = [['europe', 'Europe'], ['eu', 'European Union'], ['north_america', 'North America'], ['asia', 'Asia'], ['oceania', 'Oceania'], ['', 'Whole world']];
+const pricesWhen = () => pricesData()?.updated ? whenText(pricesData().updated) : '';
+const blLink = s => `https://www.bricklink.com/v2/catalog/catalogitem.page?S=${encodeURIComponent(val.blNumber(s))}#T=P`;
+const range = g => !g || !(g.lots || g.qty) ? '<span class="meta">—</span>'
+  : `<b>${money(g.qavg || g.avg)}</b><span class="meta">${money(g.min)} – ${money(g.max)}</span>`;
+function marketTable(s) {
+  const e = val.priceEntry(pricesData(), s);
+  if (!val.blNumber(s)) return '<p class="note">Add the set number to get market prices.</p>';
+  if (!e) return `<p class="note">No market prices yet. ${pricesData() ? 'They are fetched in the next nightly update.' : 'The price updater is not set up yet (Settings → Prices).'}</p>`;
+  if (e.error && !e.stock) return `<p class="note">BrickLink has no price guide for ${esc(val.blNumber(s))}.</p>`;
+  const rrp = val.retailOf(e);
+  return `<table class="mkt">
+    <tr><th></th><th>For sale now<span class="meta">avg · min – max</span></th><th>Sold, last 6 months<span class="meta">avg · min – max</span></th></tr>
+    ${[['N', 'New'], ['U', 'Used']].map(([c, l]) => `<tr><th>${l}</th>
+      <td>${range(e.stock?.[c])}${e.stock?.[c]?.lots ? `<span class="meta">${e.stock[c].lots} for sale</span>` : ''}</td>
+      <td>${range(e.sold?.[c])}${e.sold?.[c]?.qty ? `<span class="meta">${e.sold[c].qty} sold</span>` : ''}</td></tr>`).join('')}
+  </table>
+  <p class="note">BrickLink price guide${pricesData()?.region ? ' · ' + esc(REGIONS.find(r => r[0] === pricesData().region)?.[1] || pricesData().region) : ''}${pricesWhen() ? ' · updated ' + esc(pricesWhen()) : ''}${rrp ? ' · original retail price ' + money(rrp) : ''}
+    · <a href="${blLink(s)}" target="_blank" rel="noopener">Open on BrickLink</a></p>`;
+}
+function costBlock(s) {
+  const extra = [...(s.costs || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return `<h2>Costs <small>${money(totalCostOf(s))} in total</small></h2>
+    <table class="pl">
+      <tr><td>Purchase price${UNPAID.includes(s.acquisition) ? ' (' + esc(labelOf('acquisition', s.acquisition)) + ')' : ''}</td><td>${money(paidOf(s))}</td></tr>
+      <tr><td>Restorations</td><td>${money(restCostOf(s))}</td></tr>
+      ${extra.map(c => `<tr><td>${esc(labelOf('costTypes', c.type) || 'Cost')}${c.date ? ' · ' + fmtDate(c.date) : ''}${c.note ? '<span class="meta">' + esc(c.note) + '</span>' : ''}</td>
+        <td>${money(num(c.amount))} <button class="x small" data-cost-del="${esc(c.id)}" aria-label="Delete cost">✕</button></td></tr>`).join('')}
+      <tr class="sum"><td>Total cost</td><td>${money(totalCostOf(s))}</td></tr>
+    </table>
+    <form class="addbox" id="add-cost">
+      <div class="f3"><label>Cost<select id="c-type">${list('costTypes').map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('')}</select></label>
+      <label>Amount (€)<input id="c-amount" inputmode="decimal" required></label>
+      <label>Date<input id="c-date" type="date" value="${today()}"></label></div>
+      <label>Note<input id="c-note" placeholder="e.g. 12 parts from BrickLink"></label>
+      <button class="pri">Add cost</button>
+    </form>`;
+}
+function valueBlock(s) {
+  const est = estimateOf(s), cost = totalCostOf(s);
+  const gain = est ? est.value - cost : 0;
+  return `<h2>Value</h2>
+    ${marketTable(s)}
+    ${est ? `<table class="pl">
+      ${est.manual ? '' : `<tr><td>Market price <span class="meta">${esc(est.how)}</span></td><td>${money(est.base)}</td></tr>
+        ${est.adjust.map(([l, p]) => `<tr><td>${esc(l)}</td><td class="neg">−${esc(String(p).replace('.', ','))}%</td></tr>`).join('')}`}
+      <tr class="sum"><td>Estimated value${est.manual ? ' <span class="meta">your own valuation</span>' : ''}</td><td>${money(est.value)}</td></tr>
+      ${cost ? `<tr><td>Compared with what it cost</td><td class="${gain >= 0 ? 'pos' : 'neg'}">${signed(gain)}</td></tr>` : ''}
+    </table>` : '<p class="note">No estimate yet: there are no market prices for this set. You can enter your own valuation.</p>'}
+    <div class="f2">${text('manualValue', 'My valuation (€, replaces the estimate)', s, 'inputmode="decimal" placeholder="Leave empty to use the estimate"')}<span></span></div>
+    <p class="note">How the estimate works: the used market price (new if sealed), lowered for a missing box or instructions, the parts condition and missing parts. Adjust the percentages in <a href="#/settings">Settings</a>.</p>`;
+}
+
 function setPage(id) {
   const s = sets()[id];
   if (!s) return `<p class="empty">${state.loaded ? 'This set does not exist (it may have been deleted).' : 'Loading…'}</p><p><a href="#/sets">Back to my sets</a></p>`;
@@ -351,15 +425,13 @@ function setPage(id) {
         <div class="f2">${text('salePrice', 'Sale price (€)', s, 'inputmode="decimal"')}${dateField('saleDate', 'Sale date', s)}</div>
         ${text('soldTo', 'Sold to / where', s, 'placeholder="e.g. eBay, a friend"')}
         <table class="pl">
-          <tr><td>Purchase price${UNPAID.includes(s.acquisition) ? ' (' + esc(labelOf('acquisition', s.acquisition)) + ')' : ''}</td><td>${money(paidOf(s))}</td></tr>
-          <tr><td>Restoration costs</td><td>${money(restCost)}</td></tr>
-          <tr class="sum"><td>Total cost</td><td>${money(paidOf(s) + restCost)}</td></tr>
+          <tr><td>Total cost <span class="meta">purchase, restorations and other costs (below)</span></td><td>${money(totalCostOf(s))}</td></tr>
           <tr><td>Sale price</td><td>${money(num(s.salePrice))}</td></tr>
           <tr class="sum"><td>Profit</td><td class="${profit >= 0 ? 'pos' : 'neg'}">${signed(profit)}</td></tr>
         </table>`
     : forSale ? `
         <h2>For sale</h2>
-        <div class="f2">${text('askingPrice', 'Asking price (€)', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(paidOf(s) + restCost))}" disabled></label></div>` : '';
+        <div class="f2">${text('askingPrice', 'Asking price (€)', s, 'inputmode="decimal"')}<label>Cost so far<input value="${esc(money(totalCostOf(s)))}" disabled></label></div>` : '';
 
   return `<section class="detail" data-set="${esc(id)}">
     <div class="head sticky"><a href="${sold ? '#/sold' : '#/sets'}" class="back">← <span>${sold ? 'Sold' : 'My sets'}</span></a><h1>${esc(setTitle(s))}</h1>${statusTag(s.status)}</div>
@@ -392,6 +464,8 @@ function setPage(id) {
       </div>
       <div class="col">
         ${saleBlock}
+        ${costBlock(s)}
+        ${sold ? '' : valueBlock(s)}
         ${sealed ? '<h2>Parts and restoration</h2><p class="note">A sealed set has no missing parts or restorations. Change the status to record them.</p>'
           : sold ? (rest.length ? restBlock : '')
           : partsBlock + restBlock}
@@ -426,10 +500,75 @@ function soldPage() {
       : '<p class="note">No sets sold yet. Set a set’s status to Sold to record the sale.</p>'}
     <h2>For sale <small>${forSale.length || ''}</small></h2>
     ${forSale.length ? `<div class="rows">${forSale.map(([id, s]) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
-      <span><b>${esc(setTitle(s))}</b><span class="meta">Cost so far ${esc(money(paidOf(s) + restCostOf(s)))}</span></span>
+      <span><b>${esc(setTitle(s))}</b><span class="meta">Cost so far ${esc(money(totalCostOf(s)))}</span></span>
       <span class="money"><b>${s.askingPrice ? esc(money(num(s.askingPrice))) : '—'}</b><span class="meta">asking</span></span></a>`).join('')}</div>`
       : '<p class="note">Nothing for sale. Use the “For sale” status for sets you are selling.</p>'}
   </section>`;
+}
+
+/* ================= value ================= */
+let valueSort = 'value';
+function priceStatusNote() {
+  return pricesData() ? `Market prices updated ${esc(pricesWhen())}.`
+    : 'Market prices are not set up yet: see <a href="#/settings">Settings → Prices</a>. Until then only your own valuations are used.';
+}
+function valuePage() {
+  const rows = owned().map(([id, s]) => { const e = estimateOf(s), c = totalCostOf(s); return { id, s, e, c, v: e?.value || 0, g: e ? e.value - c : 0 }; });
+  const valued = rows.filter(r => r.e);
+  const cost = rows.reduce((a, r) => a + r.c, 0), worth = valued.reduce((a, r) => a + r.v, 0);
+  const costValued = valued.reduce((a, r) => a + r.c, 0);
+  const sorters = { value: (a, b) => b.v - a.v, gain: (a, b) => b.g - a.g, loss: (a, b) => a.g - b.g, cost: (a, b) => b.c - a.c, number: (a, b) => byNumber(a.s, b.s) };
+  rows.sort((a, b) => (!!b.e - !!a.e) || sorters[valueSort](a, b));
+  return `<section>
+    <div class="head"><h1>Value</h1>
+      <select id="val-sort" aria-label="Sort">${[['value', 'Highest value'], ['gain', 'Biggest gain'], ['loss', 'Biggest loss'], ['cost', 'Highest cost'], ['number', 'Set number']]
+        .map(([k, l]) => `<option value="${k}"${k === valueSort ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="stats">
+      <div class="stat"><b>${money(cost)}</b><span>total cost</span></div>
+      <div class="stat"><b>${money(worth)}</b><span>estimated value</span></div>
+      <div class="stat ${worth - costValued >= 0 ? 'good' : 'hot'}"><b>${signed(worth - costValued)}</b><span>value − cost of valued sets</span></div>
+      <div class="stat"><b>${valued.length}/${rows.length}</b><span>sets valued</span></div>
+    </div>
+    <p class="note">${priceStatusNote()}</p>
+    ${rows.length ? `<div class="rows">${rows.map(({ id, s, e, c, g }) => `<a class="srow" href="#/set/${encodeURIComponent(id)}">${photoBox(s, 'thumb')}
+      <span><b>${esc(setTitle(s))}</b><span class="meta">Cost ${money(c)} · ${e ? esc(e.manual ? 'your valuation' : e.retail ? 'retail price' : 'market estimate') : 'no estimate'}</span></span>
+      <span class="money"><b>${e ? money(e.value) : '—'}</b>${e ? `<span class="${g >= 0 ? 'pos' : 'neg'}">${signed(g)}</span>` : ''}</span></a>`).join('')}</div>`
+      : '<p class="empty">No sets in the collection yet.</p>'}
+  </section>`;
+}
+
+/* ================= wishlist ================= */
+function wishlistPage() {
+  const items = Object.entries(state.data.wishlist || {}).sort((a, b) => (b[1].created || 0) - (a[1].created || 0));
+  return `<section>
+    <div class="head"><h1>Wishlist <small>${items.length || ''}</small></h1><a class="btn pri" href="#/wishadd">+ Add a set</a></div>
+    <p class="note">Sets you want to buy. Enter the price you are offered to compare it with the market. ${priceStatusNote()}</p>
+    ${items.length ? items.map(([id, w]) => wishCard(id, w)).join('') : '<p class="empty">The wishlist is empty.</p>'}
+  </section>`;
+}
+function wishCard(id, w) {
+  const cond = w.cond === 'N' ? 'N' : 'U';
+  const e = val.priceEntry(pricesData(), w);
+  const cmp = val.versusMarket(w.offer, e, cond);
+  const base = val.marketBase(e, cond);
+  const stock = e?.stock?.[cond];
+  const over = num(w.maxPrice) && num(w.offer) > num(w.maxPrice);
+  const f = (k, label, extra = '') => `<label>${label}<input id="w-${k}-${esc(id)}" data-w="${k}" data-id="${esc(id)}" value="${esc(w[k])}" ${extra}></label>`;
+  return `<div class="card wish">
+    <div class="wtop">${photoBox(w, 'thumb')}
+      <span><b>${esc(setTitle(w))}</b><span class="meta">${[w.year, w.theme, w.pieces ? w.pieces + ' pieces' : ''].filter(Boolean).map(esc).join(' · ')}
+        · <a href="${blLink(w)}" target="_blank" rel="noopener">BrickLink</a></span></span>
+      ${cmp ? `<span class="tag ${cmp.pct <= 0 ? 'good' : 'bad'}">${cmp.pct <= 0 ? '−' : '+'}${Math.abs(Math.round(cmp.pct))}% vs market</span>` : ''}</div>
+    <p class="wmkt">${base ? `Market (${cond === 'N' ? 'new' : 'used'}): <b>${money(base.price)}</b> <span class="meta">${esc(base.how)}</span>` : '<span class="meta">No market prices yet for this set.</span>'}
+      ${stock?.lots ? `<span class="meta">For sale now: ${money(stock.min)} – ${money(stock.max)}</span>` : ''}</p>
+    <div class="f4">
+      <label>Condition<select id="w-cond-${esc(id)}" data-w="cond" data-id="${esc(id)}"><option value="U"${cond === 'U' ? ' selected' : ''}>Used</option><option value="N"${cond === 'N' ? ' selected' : ''}>New / sealed</option></select></label>
+      ${f('offer', 'Price offered (€)', 'inputmode="decimal"')}${f('maxPrice', 'Max I would pay (€)', 'inputmode="decimal"')}${f('seller', 'Seller / where', 'placeholder="e.g. fair, Vinted"')}
+    </div>
+    ${over ? '<p class="err">The offer is above your maximum.</p>' : ''}
+    ${f('note', 'Note')}
+    <div class="row2"><button class="pri" data-wish-buy="${esc(id)}">Bought it</button><button class="x" data-wish-del="${esc(id)}">Remove</button></div>
+  </div>`;
 }
 
 /* ================= parts to find ================= */
@@ -494,6 +633,7 @@ function locationsPage() {
 /* ================= settings ================= */
 function usage(listKey, id) {
   if (listKey === 'restoreTypes') return Object.values(sets()).reduce((a, s) => a + (s.restorations || []).filter(r => r.type === id).length, 0);
+  if (listKey === 'costTypes') return Object.values(sets()).reduce((a, s) => a + (s.costs || []).filter(r => r.type === id).length, 0);
   const f = store.LIST_FIELDS[listKey] || [];
   return Object.values(sets()).filter(s => f.some(k => s[k] === id)).length;
 }
@@ -504,16 +644,71 @@ const LIST_GROUPS = [
   ['Acquisition', ['acquisition']],
   ['Storage', ['locations']],
   ['Restoration', ['restoreTypes']],
+  ['Costs', ['costTypes']],
   ['Catalog', ['themes']],
 ];
-function settingsPage() {  return `<section class="settings">
+const getPath = p => p.split('.').reduce((o, k) => o?.[k], settings());
+function setPath(p, v) {
+  const ks = p.split('.'), last = ks.pop();
+  ks.reduce((o, k) => (o[k] ??= {}), settings())[last] = v;
+}
+const sel = (path, options, label) => `<label>${label}<select id="st-${path.replace(/\./g, '-')}" data-st="${path}">
+  ${options.map(([v, l]) => `<option value="${esc(v)}"${String(getPath(path) ?? '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+const pct = (path, label, unit = '%') => `<label>${label}<span class="unit"><input id="st-${path.replace(/\./g, '-')}" data-st="${path}" data-num="1" inputmode="decimal" value="${esc(getPath(path))}"><span>${unit}</span></span></label>`;
+const ACTIONS_URL = () => CONFIG.repoUrl + '/actions/workflows/prices.yml';
+
+function settingsPage() {
+  const look = settings().look, p = pricesData();
+  const nPriced = p?.sets ? Object.keys(p.sets).length : 0;
+  return `<section class="settings">
     <div class="head"><h1>Settings</h1></div>
     <h2>Dropbox</h2>
     <div class="card f1">
       <p id="acct">Linked to Dropbox.</p>
-      <p class="note">Data file: <code>Dropbox/Apps/&lt;your app folder&gt;/inventory.json</code>, photos in <code>/photos</code>.</p>
+      <p class="note">Data file: <code>Dropbox/Apps/&lt;your app folder&gt;/inventory.json</code>, photos in <code>/photos</code>, market prices in <code>/prices.json</code>.</p>
       <div class="row2"><button id="sync-now">Sync now</button><button class="x" id="unlink">Unlink this device</button></div>
     </div>
+
+    <h2>Appearance</h2>
+    <div class="card">
+      <div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="themebtn${look.theme === k ? ' on' : ''}" data-theme-pick="${k}" aria-pressed="${look.theme === k}">
+        <span class="sw" style="background:${t.header};border-color:${t.accent}"><i style="background:${t.accent}"></i></span>${esc(t.label)}</button>`).join('')}</div>
+      <div class="f4">
+        <label>Accent colour<span class="row2 tight"><input type="color" id="st-look-accent" data-st="look.accent" value="${esc(look.accent || THEMES[look.theme]?.accent || '#d01012')}">
+          ${look.accent ? '<button id="accent-reset" class="linkbtn">Use the theme colour</button>' : ''}</span></label>
+        ${sel('look.font', Object.entries(FONTS).map(([k, f]) => [k, f.label]), 'Font')}
+        ${sel('look.size', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], 'Text size')}
+        ${sel('look.mode', [['auto', 'Automatic (like the device)'], ['light', 'Light'], ['dark', 'Dark']], 'Light or dark')}
+      </div>
+      <p class="note">The same look is used on all your devices.</p>
+    </div>
+
+    <h2>Prices</h2>
+    <div class="card f1">
+      <p>${p ? `Market prices for <b>${nPriced}</b> ${nPriced === 1 ? 'set' : 'sets'}, updated <b>${esc(pricesWhen())}</b>.` : 'The price updater has not written any prices yet.'}</p>
+      <div class="f4">
+        ${sel('prices.region', REGIONS, 'Market (where sales happen)')}
+        ${sel('prices.vat', [['Y', 'Including VAT'], ['N', 'Excluding VAT']], 'Prices')}
+      </div>
+      <p class="note">Every night a GitHub Action reads your set numbers (collection and wishlist) from Dropbox, gets the BrickLink price guide and Brickset retail prices, and writes <code>prices.json</code> to your Dropbox. Prices stay private.</p>
+      <div class="row2"><button id="updater-token">Create a Dropbox token for the price updater</button>
+        <a class="btn" href="${esc(ACTIONS_URL())}" target="_blank" rel="noopener">Run the update now (GitHub)</a>
+        <button id="prices-reload">Reload prices</button></div>
+    </div>
+
+    <h2>Valuation rules</h2>
+    <div class="card">
+      <p class="note">The estimate starts from the used market price (new for sealed sets) and is lowered by these percentages.</p>
+      <div class="f4">
+        ${pct('valuation.noBox', 'No box')}${pct('valuation.boxFront', 'Box front only')}${pct('valuation.boxDamaged', 'Box damaged')}
+        ${pct('valuation.noInstr', 'No paper instructions')}${pct('valuation.instrCopy', 'Instructions are a copy')}${pct('valuation.instrDamaged', 'Instructions damaged')}
+        ${pct('valuation.missingWeight', 'Weight of missing parts', '×')}${pct('valuation.maxMissing', 'Max for missing parts')}
+      </div>
+      <p class="note">Missing parts: the share of missing pieces times the weight (with weight 2, 5% of the pieces missing lowers the value by 10%).</p>
+      <h3 class="lgroup">Parts condition</h3>
+      <div class="f4">${list('condition').map(c => pct('valuation.condition.' + c.id, c.label)).join('')}</div>
+    </div>
+
     <h2>Lists</h2>
     <p class="note">Rename, reorder, add or delete the choices used in your sets. Renaming updates every set automatically.</p>
     ${LIST_GROUPS.map(([g, keys]) => `<h3 class="lgroup">${g}</h3>${store.LIST_DEFS.filter(d => keys.includes(d.key)).map(d => `<details class="card lst" id="lst-${d.key}"${openLists.has(d.key) ? ' open' : ''}>
@@ -541,7 +736,7 @@ function aboutPage() {
       <dt>Version</dt><dd>${esc(CONFIG.version)}</dd>
       <dt>Licence</dt><dd>${esc(LICENSE_NAME)} — free and open source</dd>
       <dt>Source code</dt><dd>${ext(esc(CONFIG.repoUrl), 'GitHub repository')}</dd>
-      <dt>Your data</dt><dd>Only in your own Dropbox (<code>inventory.json</code> and <code>photos/</code>). Nothing is sent anywhere else.</dd>
+      <dt>Your data</dt><dd>Only in your own Dropbox (<code>inventory.json</code>, <code>photos/</code> and <code>prices.json</code>). If you set up the price updater, it reads your set numbers from there to fetch prices.</dd>
     </dl>
     <h2>Release notes</h2>
     ${RELEASES.map(r => `<div class="rel"><h3>Version ${esc(r.version)} <small class="meta" style="display:inline">${esc(r.date)}</small></h3>
@@ -549,6 +744,7 @@ function aboutPage() {
     <h2>Credits</h2>
     <ul>
       <li>Set catalog and set images: ${ext('https://rebrickable.com', 'Rebrickable')}${cat.catalog() ? ' (catalog updated ' + esc(cat.catalog().updated) + ')' : ''}</li>
+      <li>Market prices: ${ext('https://www.bricklink.com', 'BrickLink')} price guide; retail prices: ${ext('https://brickset.com', 'Brickset')}</li>
       <li>Storage: ${ext('https://www.dropbox.com', 'Dropbox')} API</li>
       <li>Font: Rubik, ${ext('https://fonts.google.com/specimen/Rubik', 'Google Fonts')} (SIL Open Font License)</li>
     </ul>
@@ -605,8 +801,8 @@ async function changeStatus(id, s, sel) {
 /* ================= actions ================= */
 // Fields that must be chosen when a set is created.
 const REQUIRED = ['status', 'location', 'acquisition'];
-async function askNewSet(title) {
-  const opts = (k, skip = []) => list(k).filter(x => !skip.includes(x.id)).map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('');
+async function askNewSet(title, pre = {}) {
+  const opts = (k, skip = []) => list(k).filter(x => !skip.includes(x.id)).map(x => `<option value="${esc(x.id)}"${pre[k] === x.id ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
   const d = await ask({ title, ok: 'Add set',
     body: `<p class="note">Choose these before adding the set.</p>
       <label>Collection status<select id="ns-status" required><option value="">Choose…</option>${opts('status', [SOLD])}</select></label>
@@ -653,6 +849,20 @@ view.addEventListener('change', async e => {
   if (t.dataset.flt && t.dataset.flt !== 'q') { ui[t.dataset.flt] = t.value; render(); return; }
   const id = currentSetId(), s = id && sets()[id];
   if (t.id === 'sold-year') { soldYear = t.value; render(); return; }
+  if (t.id === 'val-sort') { valueSort = t.value; render(); return; }
+  if (t.dataset.st) {
+    const path = t.dataset.st;
+    let v = t.value.trim();
+    if (t.dataset.num) { v = num(v); t.value = v; }
+    setPath(path, v); store.settingsChanged();
+    if (path.startsWith('look.')) applyLook(settings().look);
+    return;
+  }
+  if (t.dataset.w) {
+    const w = state.data.wishlist[t.dataset.id];
+    if (w) { w[t.dataset.w] = t.value.trim(); store.changed(t.dataset.id); }
+    return;
+  }
   if (s && t.dataset.f === 'status') { await changeStatus(id, s, t); return; }
   if (s && t.dataset.f) { s[t.dataset.f] = t.value.trim(); store.changed(id); return; }
   if (s && t.id === 'f-photo' && t.files[0]) {
@@ -694,6 +904,16 @@ view.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = currentSetId(), s = id && sets()[id];
   if (b.id === 'add-manual') return addSet();
+  if (b.dataset.cat && route().name === 'wishadd') {
+    const row = cat.catalog()?.byNum.get(b.dataset.cat); if (!row) return;
+    const have = Object.entries(state.data.wishlist).find(([, w]) => w.catalogNum === row[0]);
+    if (have) { location.hash = '#/wishlist'; toast(row[0] + ' is already on the wishlist'); return; }
+    const wid = uid(), [main] = cat.themePath(row[3]);
+    state.data.wishlist[wid] = { catalogNum: row[0], number: row[0].replace(/-1$/, ''), name: row[1], year: row[2] ? String(row[2]) : '',
+      theme: main || '', pieces: row[4] || '', img: cat.imageUrl(row), cond: 'U', offer: '', maxPrice: '', seller: '', note: '', created: Date.now() };
+    store.changed(wid); catQuery = '';
+    location.hash = '#/wishlist'; toast('Added to the wishlist'); return;
+  }
   if (b.dataset.cat) {
     const row = cat.catalog()?.byNum.get(b.dataset.cat); if (!row) return;
     const linkTo = route().arg;
@@ -707,6 +927,33 @@ view.addEventListener('click', async e => {
     return;
   }
   if (b.id === 'toggle-done') { showDoneNotes = !showDoneNotes; render(); return; }
+  if (b.dataset.themePick) { settings().look.theme = b.dataset.themePick; settings().look.accent = ''; store.settingsChanged(); applyLook(settings().look); return; }
+  if (b.id === 'accent-reset') { settings().look.accent = ''; store.settingsChanged(); applyLook(settings().look); return; }
+  if (b.id === 'prices-reload') { await store.loadPrices(true); toast(pricesData() ? 'Prices loaded' : 'No prices.json on Dropbox yet'); render(); return; }
+  if (b.id === 'updater-token') {
+    if (!await ask({ title: 'Token for the price updater', ok: 'Continue to Dropbox',
+      body: `<p>The nightly price update needs its own access to the app folder in your Dropbox.</p>
+        <p>You will approve access on Dropbox as usual. Back here, the app shows a token: you save it as a secret in the GitHub repository. This device stays linked as before.</p>` })) return;
+    try { await dbx.link('updater'); } catch (err) { toast(err.message); }
+    return;
+  }
+  if (s && b.dataset.costDel) { s.costs = (s.costs || []).filter(x => x.id !== b.dataset.costDel); store.changed(id); return; }
+  if (b.dataset.wishDel) {
+    const w = state.data.wishlist[b.dataset.wishDel]; if (!w) return;
+    if (!await ask({ title: 'Remove from the wishlist?', body: `<p><b>${esc(setTitle(w))}</b></p>`, ok: 'Remove', danger: true })) return;
+    delete state.data.wishlist[b.dataset.wishDel]; state.data.deleted[b.dataset.wishDel] = Date.now(); store.changed(); return;
+  }
+  if (b.dataset.wishBuy) {
+    const wid = b.dataset.wishBuy, w = state.data.wishlist[wid]; if (!w) return;
+    const base = await askNewSet(`Add ${setTitle(w)} to the collection`, { acquisition: 'bought', status: w.cond === 'N' ? SEALED : '' }); if (!base) return;
+    const nid = uid(), row = cat.catalog()?.byNum.get(w.catalogNum);
+    const s2 = sets()[nid] = { ...base, price: base.acquisition === 'bought' ? w.offer : '', acquiredFrom: w.seller, acquiredDate: today(), notes: w.note };
+    if (row) applyCatalog(s2, row, true);
+    else Object.assign(s2, { catalogNum: w.catalogNum, number: w.number, name: w.name, year: w.year, pieces: w.pieces, img: w.img, theme: themeIdFor(w.theme) });
+    delete state.data.wishlist[wid]; state.data.deleted[wid] = Date.now();
+    store.changed(nid);
+    location.hash = '#/set/' + encodeURIComponent(nid); toast('Moved to your collection'); return;
+  }
   if (b.dataset.noteDel) { delete state.data.notes[b.dataset.noteDel]; state.data.deleted[b.dataset.noteDel] = Date.now(); store.changed(); return; }
   if (b.id === 'link') { try { await dbx.link(); } catch (err) { connectError = err.message; render(); } return; }
   if (b.id === 'flt-clear') { Object.keys(ui).forEach(k => (ui[k] = '')); render(); return; }
@@ -756,6 +1003,7 @@ view.addEventListener('click', async e => {
       for (const [sid, st] of Object.entries(sets())) {
         let touched = false;
         if (key === 'restoreTypes') (st.restorations || []).forEach(r => { if (r.type === it.id) { r.type = repl || 'other'; touched = true; } });
+        else if (key === 'costTypes') (st.costs || []).forEach(r => { if (r.type === it.id) { r.type = repl || 'other'; touched = true; } });
         else (store.LIST_FIELDS[key] || []).forEach(f => { if (st[f] === it.id) { st[f] = repl; touched = true; } });
         if (touched) st.updated = Date.now();
       }
@@ -778,6 +1026,12 @@ view.addEventListener('submit', e => {
   }
   if (f.id === 'add-rest' && s) {
     (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost: num($('#r-cost').value) || null, note: $('#r-note').value.trim(), at: Date.now() });
+    store.changed(id); return;
+  }
+  if (f.id === 'add-cost' && s) {
+    const amount = num($('#c-amount').value);
+    if (!amount) { toast('Enter the amount'); return; }
+    (s.costs ||= []).push({ id: uid(), type: $('#c-type').value, amount, date: $('#c-date').value || '', note: $('#c-note').value.trim() });
     store.changed(id); return;
   }
   if (f.id === 'add-note') {
@@ -814,16 +1068,34 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--hh', head
 store.subscribe(kind => {
   if (kind === 'sync') renderSync();
   else if (kind === 'unlinked') { connectError = state.msg; render(); }
-  else rerender();
+  else { applyLook(settings().look); rerender(); }
 });
 addEventListener('beforeunload', e => { if (state.dirty) { store.flush(); e.preventDefault(); e.returnValue = ''; } });
-document.addEventListener('visibilitychange', () => { if (!dbx.isLinked()) return; if (document.visibilityState === 'hidden') store.flush(); else store.refresh(); });
+document.addEventListener('visibilitychange', () => {
+  if (!dbx.isLinked()) return;
+  if (document.visibilityState === 'hidden') store.flush(); else { store.refresh(); store.loadPrices(); }
+});
 addEventListener('online', () => dbx.isLinked() && (state.dirty ? store.flush() : store.refresh()));
 
+// Shows the token for the price updater once, after Dropbox sends the user back.
+function showUpdaterToken(token) {
+  ask({ title: 'Token for the price updater', ok: 'Done',
+    body: `<p>Save this token as the secret <b>DROPBOX_REFRESH_TOKEN</b> in the GitHub repository
+      (Settings → Secrets and variables → Actions → New repository secret), or in a terminal:</p>
+      <pre class="lic">gh secret set DROPBOX_REFRESH_TOKEN --repo ${esc(CONFIG.repoUrl.replace('https://github.com/', ''))}</pre>
+      <label>Token<textarea id="tok" readonly rows="3">${esc(token)}</textarea></label>
+      <p class="note">Keep it private: it gives access to the app folder in your Dropbox. It is shown only now and not stored on this device.</p>
+      <button type="button" id="tok-copy">Copy token</button>`,
+    onOpen: d => { $('#tok-copy', d).onclick = async () => { try { await navigator.clipboard.writeText(token); toast('Token copied'); } catch { $('#tok', d).select(); } }; } });
+}
+
 (async () => {
-  try { if (await dbx.handleRedirect()) toast('Dropbox linked'); } catch (e) { connectError = e.message; }
+  let updaterToken = '';
+  try { const r = await dbx.handleRedirect(); if (r?.updater) updaterToken = r.updater; else if (r) toast('Dropbox linked'); } catch (e) { connectError = e.message; }
   store.restoreLocal();
+  applyLook(settings().look);
   renderFooter(); render(); renderSync();
-  if (dbx.isLinked()) store.load();
+  if (updaterToken) { location.hash = '#/settings'; showUpdaterToken(updaterToken); }
+  if (dbx.isLinked()) { store.load(); store.loadPrices(true); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
