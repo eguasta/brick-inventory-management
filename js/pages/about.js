@@ -10,9 +10,10 @@ export function aboutPage() {
     <div class="head"><h1>About</h1></div>
     <dl>
       <dt>App</dt><dd>${esc(CONFIG.appName)}</dd>
+      <dt>Created by</dt><dd>${ext('https://github.com/eguasta', 'eguasta')} — idea, design and testing</dd>
       <dt>Version</dt><dd>${esc(CONFIG.version)}</dd>
       <dt>Licence</dt><dd>${esc(LICENSE_NAME)} — free and open source</dd>
-      <dt>Source code</dt><dd>${ext(esc(CONFIG.repoUrl), 'GitHub repository')}</dd>
+      <dt>Source code</dt><dd>${ext(esc(CONFIG.repoUrl), 'github.com/eguasta/brick-inventory-management')}</dd>
       <dt>Your data</dt><dd>Only in your own Dropbox (<code>inventory.json</code>, <code>photos/</code>, <code>backups/</code> and <code>prices.json</code>). If you set up the price updater, it reads your set numbers from there to fetch prices.</dd>
     </dl>
     <h2>Release notes</h2>

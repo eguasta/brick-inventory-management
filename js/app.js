@@ -80,9 +80,9 @@ setInterval(renderClock, 20000);
 
 function renderFooter() {
   $('#foot').innerHTML = `<div class="wrap">
-    <span><b>${esc(CONFIG.appName)}</b> · version ${esc(CONFIG.version)}</span>
+    <span><b>${esc(CONFIG.appName)}</b> · version ${esc(CONFIG.version)} · by <a href="https://github.com/eguasta" target="_blank" rel="noopener">eguasta</a></span>
     <nav aria-label="Footer"><a href="#/about">About</a><a href="#/about">MIT licence</a>
-    <a href="${esc(CONFIG.repoUrl)}" target="_blank" rel="noopener">Source on GitHub</a>
+    <a href="${esc(CONFIG.repoUrl)}" target="_blank" rel="noopener">Source: eguasta/brick-inventory-management</a>
     <a href="https://rebrickable.com" target="_blank" rel="noopener">Catalog by Rebrickable</a></nav>
     <span class="meta">Your data stays in your Dropbox.</span></div>`;
 }

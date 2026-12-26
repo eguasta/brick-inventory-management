@@ -13,6 +13,8 @@ Release notes are also on the app's **About** page and in the
 
 App: <https://eguasta.github.io/brick-inventory-management/>
 
+Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code written with the help of Claude (Anthropic).
+
 ## Features
 
 - Dashboard with key numbers, shortcuts to every section, notes and a news panel
