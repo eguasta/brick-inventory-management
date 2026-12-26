@@ -3,7 +3,7 @@ import { CONFIG } from '../config.js';
 import * as dbx from '../dropbox.js';
 import * as store from '../store.js';
 import { applyLook, THEMES, FONTS } from '../look.js';
-import { esc, num, newId, today, whenText } from '../util.js';
+import { esc, newId, today, whenText, parseInput, numInput } from '../util.js';
 import { state, sets, list, settings, pricesData } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
 import { REGIONS, pricesWhen } from '../ui/widgets.js';
@@ -32,7 +32,7 @@ function setPath(p, v) {
 }
 const sel = (path, options, label) => `<label>${label}<select id="st-${path.replace(/\./g, '-')}" data-st="${path}">
   ${options.map(([v, l]) => `<option value="${esc(v)}"${String(getPath(path) ?? '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
-const pct = (path, label, unit = '%') => `<label>${label}<span class="unit"><input id="st-${path.replace(/\./g, '-')}" data-st="${path}" data-num="1" inputmode="decimal" value="${esc(getPath(path))}"><span>${unit}</span></span></label>`;
+const pct = (path, label, unit = '%') => `<label>${label}<span class="unit"><input id="st-${path.replace(/\./g, '-')}" data-st="${path}" data-num="1" inputmode="decimal" value="${esc(numInput(getPath(path)))}"><span>${unit}</span></span></label>`;
 const ACTIONS_URL = () => CONFIG.repoUrl + '/actions/workflows/prices.yml';
 
 const lastBackup = () => { try { return +localStorage.getItem('bim.lastBackup') || 0; } catch { return 0; } };
@@ -68,8 +68,9 @@ export function settingsPage() {
         ${sel('look.font', Object.entries(FONTS).map(([k, f]) => [k, f.label]), 'Font')}
         ${sel('look.size', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], 'Text size')}
         ${sel('look.mode', [['auto', 'Automatic (like the device)'], ['light', 'Light'], ['dark', 'Dark']], 'Light or dark')}
+        ${sel('format.decimal', [[',', 'Comma: 1.234,50'], ['.', 'Point: 1,234.50']], 'Decimal separator')}
       </div>
-      <p class="note">The same look is used on all your devices.</p>
+      <p class="note">The same look and number format are used on all your devices. Number fields accept only the chosen decimal separator.</p>
     </div>
 
     <h2>Prices</h2>
@@ -180,7 +181,7 @@ export const on = {
     if (t.dataset.st) {
       const path = t.dataset.st;
       let v = t.value.trim();
-      if (t.dataset.num) { v = num(v); t.value = v; }
+      if (t.dataset.num) { v = parseInput(v) ?? 0; t.value = numInput(v); }   // wrong numbers are stopped before (app.js)
       setPath(path, v); store.settingsChanged();
       if (path.startsWith('look.')) applyLook(settings().look);
       return true;

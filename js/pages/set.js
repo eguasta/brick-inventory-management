@@ -2,7 +2,7 @@
 // Status changes follow the built-in flows (sealed, complete, sold, restoration).
 import * as store from '../store.js';
 import * as val from '../value.js';
-import { esc, uid, num, numOrNull, money, signed, today, fmtDate } from '../util.js';
+import { esc, uid, num, money, signed, today, fmtDate, fmtNum, parseInput, isBadNum, numInput, numberHint } from '../util.js';
 import { state, sets, list, labelOf, isSealed, isSold, missingOf, paidOf, restCostOf, totalCostOf, profitOf, estimateOf,
   setTitle, copyKey, copiesOf, copyLabel, logMove, workMode, pricesData,
   UNPAID, SEALED, SOLD, FOR_SALE, COMPLETE, INCOMPLETE, RESTORING, TO_CHECK } from '../model.js';
@@ -59,7 +59,7 @@ function valueBlock(s) {
     ${marketTable(s)}
     ${est ? `<table class="pl">
       ${est.manual ? '' : `<tr><td>Market price <span class="meta">${esc(est.how)}</span></td><td>${money(est.base)}</td></tr>
-        ${est.adjust.map(([l, p]) => `<tr><td>${esc(l)}</td><td class="neg">−${esc(String(p).replace('.', ','))}%</td></tr>`).join('')}`}
+        ${est.adjust.map(([l, p]) => `<tr><td>${esc(l)}</td><td class="neg">−${esc(fmtNum(p))}%</td></tr>`).join('')}`}
       <tr class="sum"><td>Estimated value${est.manual ? ' <span class="meta">your own valuation</span>' : ''}</td><td>${money(est.value)}</td></tr>
       ${cost ? `<tr><td>Compared with what it cost</td><td class="${gain >= 0 ? 'pos' : 'neg'}">${signed(gain)}</td></tr>` : ''}
     </table>` : '<p class="note">No estimate yet: there are no market prices for this set. You can enter your own valuation.</p>'}
@@ -276,11 +276,13 @@ async function changeStatus(id, s, sel) {
   if (v === SOLD) {
     const d = await ask({ title: 'Record the sale', ok: 'Mark as sold',
       body: `<p>The set leaves the collection and moves to Sold.</p>
-        <label>Sale price (€)<input id="sd-price" inputmode="decimal" value="${esc(s.salePrice ?? s.askingPrice ?? '')}"></label>
+        <label>Sale price (€)<input id="sd-price" inputmode="decimal" value="${esc(numInput(s.salePrice ?? s.askingPrice))}"></label>
         <label>Sale date<input id="sd-date" type="date" value="${esc(s.saleDate || today())}"></label>
         <label>Sold to / where<input id="sd-to" value="${esc(s.soldTo || '')}" placeholder="e.g. eBay, a friend"></label>` });
     if (!d) { sel.value = prev; return; }
-    s.salePrice = numOrNull($('#sd-price', d).value); s.saleDate = $('#sd-date', d).value; s.soldTo = $('#sd-to', d).value.trim();
+    const sp = parseInput($('#sd-price', d).value);
+    if (isBadNum(sp)) { sel.value = prev; toast('Sale price: ' + numberHint()); return; }
+    s.salePrice = sp; s.saleDate = $('#sd-date', d).value; s.soldTo = $('#sd-to', d).value.trim();
   }
   s.status = v;
   if (v === SOLD) logMove(s, 'out', '', '', num(s.salePrice) ? 'for ' + money(num(s.salePrice)) + (s.soldTo ? ' to ' + s.soldTo : '') : s.soldTo, s.saleDate || today());
@@ -304,7 +306,7 @@ export const on = {
     if (t.dataset.f) {
       const k = t.dataset.f;
       if (k === 'location' && t.value !== (s.location || '')) logMove(s, 'move', s.location, t.value);
-      s[k] = store.NUMBER_FIELDS.has(k) ? numOrNull(t.value) : t.value.trim();
+      s[k] = store.NUMBER_FIELDS.has(k) ? parseInput(t.value) : t.value.trim();   // wrong numbers are stopped before (app.js)
       if (k === 'box' && !hasBox(s)) s.boxCond = '';
       if (k === 'instructions' && !hasPaperInstr(s)) s.instrCond = '';
       store.changed(id); return true;
@@ -376,13 +378,16 @@ export const on = {
       return true;
     }
     if (f.id === 'add-rest') {
-      (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost: numOrNull($('#r-cost').value), note: $('#r-note').value.trim(), at: Date.now() });
+      const cost = parseInput($('#r-cost').value);
+      if (isBadNum(cost)) { toast('Cost: ' + numberHint()); $('#r-cost').focus(); return true; }
+      (s.restorations ||= []).push({ id: uid(), type: $('#r-type').value, date: $('#r-date').value || today(), cost, note: $('#r-note').value.trim(), at: Date.now() });
       store.changed(id);
       if (s.status !== RESTORING) run(() => suggestStatus(id, s, RESTORING, 'Restoration in progress?', 'You recorded restoration work. Set the status to in restoration?'));
       return true;
     }
     if (f.id === 'add-cost') {
-      const amount = numOrNull($('#c-amount').value);
+      const amount = parseInput($('#c-amount').value);
+      if (isBadNum(amount)) { toast('Amount: ' + numberHint()); $('#c-amount').focus(); return true; }
       if (!amount) { toast('Enter the amount'); return true; }
       (s.costs ||= []).push({ id: uid(), type: $('#c-type').value, amount, date: $('#c-date').value || '', note: $('#c-note').value.trim() });
       store.changed(id); return true;

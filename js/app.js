@@ -4,7 +4,7 @@ import { CONFIG } from './config.js';
 import * as dbx from './dropbox.js';
 import * as store from './store.js';
 import { applyLook } from './look.js';
-import { esc, hhmm, whenText } from './util.js';
+import { esc, hhmm, whenText, setDecimal, parseInput, numberHint } from './util.js';
 import { state, sets, settings } from './model.js';
 import { $, view, route, setRenderer, ui, toast, currentSetId } from './ui/core.js';
 import * as widgets from './ui/widgets.js';
@@ -92,6 +92,19 @@ const header = $('header');
 new ResizeObserver(() => document.documentElement.style.setProperty('--hh', header.offsetHeight + 'px')).observe(header);
 
 /* ================= events ================= */
+// Number fields (decimal keyboard, or data-n): checked while typing, marked red when wrong, and a wrong value is
+// never passed on to the page handlers. Also inside dialogs, which are outside the page area.
+const NUM_FIELD = 'input[inputmode=decimal], input[data-n]';
+function checkNum(el) {
+  const ok = !Number.isNaN(parseInput(el.value));
+  el.setAttribute('aria-invalid', String(!ok)); el.title = ok ? '' : numberHint();
+  return ok;
+}
+document.addEventListener('input', e => { if (e.target.matches?.(NUM_FIELD)) checkNum(e.target); }, true);
+document.addEventListener('change', e => {
+  if (e.target.matches?.(NUM_FIELD) && !checkNum(e.target)) { e.stopImmediatePropagation(); toast(numberHint()); }
+}, true);
+
 const ctx = () => { const id = currentSetId(); return { id, s: id && sets()[id] }; };
 function dispatch(kind, target) {
   const c = ctx();
@@ -123,7 +136,7 @@ view.addEventListener('error', e => {
 store.subscribe(kind => {
   if (kind === 'sync') renderSync();
   else if (kind === 'unlinked') { ui.connectError = state.msg; render(); }
-  else { applyLook(settings().look); rerender(); add.fillFromCatalog(); }
+  else { applyLook(settings().look); setDecimal(settings().format?.decimal); rerender(); add.fillFromCatalog(); }
 });
 addEventListener('beforeunload', e => { if (state.dirty) { store.flush(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => {
@@ -136,7 +149,7 @@ addEventListener('online', () => dbx.isLinked() && (state.dirty ? store.flush() 
   let updaterToken = '';
   try { const r = await dbx.handleRedirect(); if (r?.updater) updaterToken = r.updater; else if (r) toast('Dropbox linked'); } catch (e) { ui.connectError = e.message; }
   store.restoreLocal();
-  applyLook(settings().look);
+  applyLook(settings().look); setDecimal(settings().format?.decimal);
   renderFooter(); render(); renderSync();
   if (updaterToken) { location.hash = '#/settings'; settingsP.showUpdaterToken(updaterToken); }
   if (dbx.isLinked()) { store.load(); store.loadPrices(true); }

@@ -1,7 +1,7 @@
 // Pieces of screen used by several pages: tags, pictures, set lists and grids, form fields, links, bar charts.
 import * as store from '../store.js';
 import * as val from '../value.js';
-import { esc, whenText } from '../util.js';
+import { esc, whenText, numInput } from '../util.js';
 import { list, labelOf, pricesData, setTitle, copyLabel, REQUIRED } from '../model.js';
 import { view, ui, render } from './core.js';
 
@@ -84,7 +84,10 @@ export function pick(field, listKey, text, s) {
     ${list(listKey).map(x => `<option value="${esc(x.id)}"${x.id === v ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}
     ${v && !known ? `<option value="${esc(v)}" selected>(removed item)</option>` : ''}</select></label>`;
 }
-export const text = (field, label, s, extra = '') => `<label>${label}<input id="f-${field}" data-f="${field}" value="${esc(s[field])}" ${extra}></label>`;
+// Number fields show the stored number with the chosen decimal separator and are checked while typing (data-n).
+export const text = (field, label, s, extra = '') => store.NUMBER_FIELDS.has(field)
+  ? `<label>${label}<input id="f-${field}" data-f="${field}" data-n="1" value="${esc(numInput(s[field]))}" ${extra}></label>`
+  : `<label>${label}<input id="f-${field}" data-f="${field}" value="${esc(s[field])}" ${extra}></label>`;
 export const fixed = (label, value) => `<label>${label}<input value="${esc(value)}" disabled></label>`;
 export const dateField = (field, label, s) => `<label>${label}<input type="date" id="f-${field}" data-f="${field}" value="${esc(s[field])}"></label>`;
 

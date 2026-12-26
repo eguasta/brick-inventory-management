@@ -1,5 +1,5 @@
 // Analytics (beta): key figures and bar charts of the collection, money, themes, decades and places.
-import { num, money, signed } from '../util.js';
+import { num, money, signed, fmtNum } from '../util.js';
 import { state, sets, list, labelOf, owned, isSold, missingOf, paidOf, restCostOf, totalCostOf, profitOf, estimateOf,
   setTitle, copyKey, COMPLETE, SEALED, SOLD } from '../model.js';
 import { bars } from '../ui/widgets.js';
@@ -67,7 +67,7 @@ export function analyticsPage() {
     <div class="stats">
       ${tile(n, 'sets in the collection')}
       ${tile(different, 'different sets')}
-      ${tile(pieces.toLocaleString(), 'pieces')}
+      ${tile(fmtNum(pieces), 'pieces')}
       ${tile(share(complete, n), 'complete or sealed')}
       ${tile(missing, `parts missing${missingSets ? ` in ${missingSets} ${missingSets === 1 ? 'set' : 'sets'}` : ''}`, missing ? 'hot' : '')}
       ${tile(share(withBox, n), 'with box')}

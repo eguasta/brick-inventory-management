@@ -3,7 +3,7 @@
 import * as store from '../store.js';
 import * as val from '../value.js';
 import * as cat from '../catalog.js';
-import { esc, uid, num, numOrNull, money, today, fmtDate } from '../util.js';
+import { esc, uid, num, numOrNull, money, today, fmtDate, parseInput, isBadNum, numInput, numberHint } from '../util.js';
 import { state, sets, labelOf, isSold, paidOf, setTitle, copyKey, applyCatalog, themeIdFor, pricesData, UNPAID, SEALED } from '../model.js';
 import { $, route, ui, toast, ask, run } from '../ui/core.js';
 import { statusTag, photoBox, setLinks, rebrickableLink, extA, viewToggle, collection, priceStatusNote } from '../ui/widgets.js';
@@ -90,7 +90,7 @@ export function wishPage(id) {
       ${photoBox(w, 'ph sum')}
       <div class="sumf">
         <div class="f3">${sel('cond', 'Condition wanted', [['U', 'Used'], ['N', 'New / sealed']])}
-          <label>Max I would pay (€)<input id="w-maxPrice" data-w="maxPrice" data-id="${esc(id)}" inputmode="decimal" value="${esc(w.maxPrice ?? '')}"></label>
+          <label>Max I would pay (€)<input id="w-maxPrice" data-w="maxPrice" data-id="${esc(id)}" inputmode="decimal" value="${esc(numInput(w.maxPrice))}"></label>
           ${sel('priority', 'Priority', PRIORITIES)}</div>
         <p class="sumline">${[base ? `Market (${cond === 'N' ? 'new' : 'used'}): <b>${money(base.price)}</b> <span class="meta">${esc(base.how)}</span>` : 'No market prices yet',
           stock?.lots ? `for sale now ${money(stock.min)} – ${money(stock.max)}` : '', rrp ? `original retail ${money(rrp)}` : ''].filter(Boolean).join(' · ')}</p>
@@ -164,13 +164,14 @@ async function addWish(num) {
       <label>Priority<select id="aw-prio">${PRIORITIES.map(([v, l]) => `<option value="${v}"${v === 'nice' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`,
     onOpen: d => $('#aw-price', d).focus() });
   if (!d) return;
-  const price = numOrNull($('#aw-price', d).value);
+  const price = parseInput($('#aw-price', d).value), ship = parseInput($('#aw-ship', d).value), max = parseInput($('#aw-max', d).value);
+  if ([price, ship, max].some(isBadNum)) { toast(numberHint()); return; }
   if (price === null) { toast('Enter the price you saw'); return; }
   const cond = $('#aw-cond', d).value;
   const wid = uid(), [main] = cat.themePath(row[3]);
   (state.data.wishlist ||= {})[wid] = { catalogNum: row[0], number: row[0].replace(/-1$/, ''), name: row[1], year: row[2] ? String(row[2]) : '',
-    theme: main || '', pieces: row[4] || null, img: cat.imageUrl(row), cond, maxPrice: numOrNull($('#aw-max', d).value), priority: $('#aw-prio', d).value,
-    offers: [{ id: uid(), price, shipping: numOrNull($('#aw-ship', d).value), where: $('#aw-where', d).value.trim(), cond, box: '', instructions: '', url: '', date: today(), note: '' }],
+    theme: main || '', pieces: row[4] || null, img: cat.imageUrl(row), cond, maxPrice: max, priority: $('#aw-prio', d).value,
+    offers: [{ id: uid(), price, shipping: ship, where: $('#aw-where', d).value.trim(), cond, box: '', instructions: '', url: '', date: today(), note: '' }],
     note: '', created: Date.now() };
   store.changed(wid); ui.catQuery = '';
   location.hash = '#/wish/' + encodeURIComponent(wid); toast('Added to the wishlist');
@@ -182,7 +183,7 @@ export const on = {
   change(t) {
     if (!t.dataset.w) return false;
     const w = wishes()[t.dataset.id], k = t.dataset.w;
-    if (w) { w[k] = store.NUMBER_FIELDS.has(k) ? numOrNull(t.value) : t.value.trim(); store.changed(t.dataset.id); }
+    if (w) { w[k] = store.NUMBER_FIELDS.has(k) ? parseInput(t.value) : t.value.trim(); store.changed(t.dataset.id); }
     return true;
   },
   click(b) {
@@ -204,9 +205,10 @@ export const on = {
   submit(f) {
     if (f.id !== 'add-offer') return false;
     const w = wishOnPage(); if (!w) return true;
-    const price = numOrNull($('#o-price').value), where = $('#o-where').value.trim();
+    const price = parseInput($('#o-price').value), ship = parseInput($('#o-ship').value), where = $('#o-where').value.trim();
+    if (isBadNum(price) || isBadNum(ship)) { toast(numberHint()); (isBadNum(price) ? $('#o-price') : $('#o-ship')).focus(); return true; }
     if (price === null) { toast('Enter the price you saw'); return true; }
-    (w.offers ||= []).push({ id: uid(), price, shipping: numOrNull($('#o-ship').value), where, cond: $('#o-cond').value,
+    (w.offers ||= []).push({ id: uid(), price, shipping: ship, where, cond: $('#o-cond').value,
       box: $('#o-box').value, instructions: $('#o-instr').value, url: /^https?:\/\//.test($('#o-url').value.trim()) ? $('#o-url').value.trim() : '',
       date: $('#o-date').value || today(), note: $('#o-note').value.trim() });
     store.changed(route().arg); toast('Offer added');

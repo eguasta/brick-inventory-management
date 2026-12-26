@@ -72,6 +72,7 @@ export const DEFAULT_SETTINGS = {
     condition: { excellent: 0, good: 5, worn: 15, yellowed: 25 },
   },
   look: { theme: 'classic', accent: '', font: 'rubik', size: 'normal', mode: 'auto' },
+  format: { decimal: ',' },   // decimal separator for typing and showing numbers: ',' or '.'
 };
 
 const fresh = () => ({

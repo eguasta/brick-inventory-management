@@ -418,3 +418,6 @@ nav small { font-size: 11px; opacity: .75; }
   .offer .overdict { justify-content: flex-start; grid-column: 1 / -1; }
   .offer .oact { grid-column: 1 / -1; }
 }
+
+/* number fields with a wrong value */
+input[aria-invalid=true] { border-color: #d01012 !important; box-shadow: 0 0 0 2px rgba(208, 16, 18, .35); }

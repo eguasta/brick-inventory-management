@@ -44,7 +44,8 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
 - List or grid view in every section
 - For sale and Sold: asking price, sale price, profit
-- Appearance: colour theme, accent colour, font, text size, light or dark
+- Appearance: colour theme, accent colour, font, text size, light or dark; decimal separator (comma or point),
+  checked strictly in every number field
 - Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
 - Automatic saving to Dropbox, merging changes made on two devices at the same time
@@ -137,7 +138,8 @@ Files in the app folder of your Dropbox:
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
   "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
-                "look": { "theme": "classic", "accent": "", "font": "rubik", "size": "normal", "mode": "auto" } },
+                "look": { "theme": "classic", "accent": "", "font": "rubik", "size": "normal", "mode": "auto" },
+                "format": { "decimal": "," } },
   "settingsUpdated": 0,
   "nextInvNo": 42,
   "sets": {
