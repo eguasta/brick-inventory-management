@@ -383,3 +383,16 @@ span.ext { color: var(--b); text-decoration: underline; cursor: pointer; }
   .sumcard { grid-template-columns: 90px minmax(0, 1fr); gap: 10px; padding: 10px; }
   .sumcard .f2 { grid-template-columns: 1fr; gap: 6px; }
 }
+
+/* ---------- analytics (beta) ---------- */
+.analytics .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.acols { display: grid; gap: 4px 32px; }
+@media (min-width: 900px) { .acols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bars { display: grid; gap: 6px; }
+.bar { display: grid; grid-template-columns: minmax(90px, 34%) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 14px; }
+.bar .bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .bt { height: 14px; }
+.bar .bf { display: block; height: 100%; background: var(--b); border-radius: 0 4px 4px 0; }
+.bar:hover .bf { filter: brightness(1.15); }
+.bar .bv { font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+nav small { font-size: 11px; opacity: .75; }

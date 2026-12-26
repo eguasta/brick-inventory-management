@@ -7,7 +7,8 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.5.0** — release notes on the app's **About** page and in the
+**Version 0.5.0**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
+Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
 App: <https://eguasta.github.io/brick-inventory-management/>
@@ -20,19 +21,27 @@ App: <https://eguasta.github.io/brick-inventory-management/>
   search by number or name and fill in name, year, theme, pieces and picture
 - Sets: status, physical state, parts condition, stickers, box and instructions with condition,
   storage location, how acquired, photo, notes; required fields when a set is created
+- Set page: summary card (photo, status, location, cost, value, missing parts) and tabs
+  Condition, Parts & work, Money, Details
+- Status flows: missing parts and restorations appear only when the status needs them (a closed history
+  otherwise), and the app offers the matching status when parts are found or work is recorded
 - Sealed sets: box, instructions and stickers fixed; no missing parts or restorations
-- Missing parts per set, and one combined list of parts to find with BrickLink links
+- Missing parts per set, and one combined list of parts to find
+- Links to BrickLink and Brickset for sets and parts
 - Restoration log per set, and an overview of all restorations
 - Costs per set (purchase, restorations, shipping, replacement parts, …)
 - Market prices from the BrickLink price guide (for sale now and sold in the last 6 months,
   new and used: minimum, average, maximum), updated every night
-- Estimated value of every set and of the whole collection, with adjustable rules
+- Estimated value of every set and of the whole collection, with adjustable rules;
+  "Enter values" mode to type your own valuations for all sets at once
+- Analytics (beta): collection, money and wishlist figures and simple charts
 - Wishlist: compare the price you are offered with the market; "Bought it" moves a set into the collection
+  and keeps a history of what was bought from the wishlist
 - Copies of the same set: each copy is its own record (condition, costs, parts), with "Copy 1 of 2" labels
 - List or grid view in every section
 - For sale and Sold: asking price, sale price, profit
 - Appearance: colour theme, accent colour, font, text size, light or dark
-- Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold and Value as a group, About; Settings behind the gear icon
+- Menu: Home, Wishlist, Sets, Restorations, Parts to find, then Storage, Sold, Value and Analytics as a group, About; Settings behind the gear icon
 - All choice lists are editable in Settings (rename, reorder, add, delete with replacement)
 - Automatic saving to Dropbox, merging changes made on two devices at the same time
 - Opens offline with the last synced copy
@@ -87,6 +96,7 @@ js/catalog.js               set catalog search
 js/dropbox.js               Dropbox login (OAuth PKCE) and file API
 js/config.js                app key and version
 js/about.js                 release notes and licence
+CHANGELOG.md                release notes (same as the About page)
 catalog/sets.json           set catalog (built by .github/workflows/catalog.yml)
 scripts/build_catalog.py    builds the catalog from Rebrickable
 scripts/update_prices.py    nightly price updater (.github/workflows/prices.yml)

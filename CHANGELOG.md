@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to Brick Inventory Management. The same notes appear on the app's **About** page.
+Released versions are also on the [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases) page.
+
+## Unreleased (changes since 0.5.0)
+
+- Set page reorganised: a summary card (photo, status, storage location, cost, value, missing parts, links)
+  and tabs Condition, Parts & work, Money and Details; the open tab is remembered
+- Missing parts and restorations follow the status: shown while checking, incomplete or in restoration;
+  for complete, for sale and sold sets only a closed history; never for sealed sets
+- Status flows: marking a set complete with parts still missing asks to mark them found; finding the last part,
+  recording a missing part or a restoration offers the matching status; "Start a restoration" button
+- Links to BrickLink and Brickset in sets, restorations, parts to find and missing parts
+- Wishlist keeps track of sets bought from it: origin and maximum price on the set,
+  "Bought from the wishlist" history
+- Value page: "Enter values" mode to type valuations for all sets in one list, with BrickLink price guide links
+- New Analytics page (beta): collection, money and wishlist figures, spending per year, sets by status, theme,
+  decade and storage location, most valuable sets and biggest gains
+- Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)
+
+## 0.5.0 — 26 Dec 2026
+
+- Costs per set (purchase, restorations, shipping, replacement parts, …) with editable cost types;
+  profit on sold sets uses the total cost
+- Market prices: a nightly GitHub Action writes prices.json to your Dropbox from the BrickLink price guide
+  (for sale now and sold in the last 6 months, new and used: min, average, max) and Brickset retail prices
+- Estimated value of every set and of the collection, with adjustable rules (box, instructions,
+  parts condition, missing parts); your own valuation replaces the estimate
+- New Value page: total cost, estimated value and difference, sortable
+- New Wishlist: compare the price you are offered with the market; "Bought it" moves the set into the collection
+- Copies of the same set: each copy keeps its own condition, costs and parts; "Copy 1 of 2" labels,
+  "Add another copy", counts of different sets
+- List or grid view in every section
+- Appearance: colour theme, accent colour, font, text size, light or dark
+- Settings behind the gear icon, in two columns; new menu order with Storage, Sold and Value grouped
+- Sticky set title, page footer, required fields when a set is created, lists grouped in Settings
+- Versions 0.3 and 0.4 were not released separately
+
+## 0.2.0 — 26 Dec 2026
+
+- Sealed sets: box, instructions and stickers fixed automatically; parts condition, missing parts and
+  restorations not needed
+- How a set was acquired (bought, gift, trade, inherited, found), where from and when; price only when paid
+- New "For sale" status with asking price
+- Sold sets leave the collection and move to a new Sold section, with sale price, date, buyer and profit
+- Spending totals count only what you paid
+
+## 0.1.0 — 26 Dec 2026
+
+- Dashboard with key numbers, shortcuts, notes and a news panel
+- Current date and time, and when Dropbox was last updated
+- Set catalog from Rebrickable (about 29,000 sets, updated weekly)
+- Sets with status, physical state, condition, box, instructions, stickers and storage location
+- Missing parts per set and one combined list of parts to find
+- Restoration log per set and an overview of all restorations
+- Editable lists in Settings
+- Data saved in your own Dropbox, with automatic merging between devices
+- Installable on the phone home screen, opens offline

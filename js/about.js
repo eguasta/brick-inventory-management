@@ -1,5 +1,21 @@
 // Release notes and licence shown on the About page. Newest release first.
+// The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
+  {
+    version: 'Unreleased',
+    unreleased: true,
+    date: 'changes since 0.5.0',
+    notes: [
+      'Set page reorganised: a summary card (photo, status, storage location, cost, value, missing parts, links) and tabs Condition, Parts & work, Money and Details; the open tab is remembered',
+      'Missing parts and restorations follow the status: shown while checking, incomplete or in restoration; for complete, for sale and sold sets only a closed history; never for sealed sets',
+      'Status flows: marking a set complete with parts still missing asks to mark them found; finding the last part, recording a missing part or a restoration offers the matching status; “Start a restoration” button',
+      'Links to BrickLink and Brickset in sets, restorations, parts to find and missing parts',
+      'Wishlist keeps track of sets bought from it: origin and maximum price on the set, “Bought from the wishlist” history',
+      'Value page: “Enter values” mode to type valuations for all sets in one list, with BrickLink price guide links',
+      'New Analytics page (beta): collection, money and wishlist figures, spending per year, sets by status, theme, decade and storage location, most valuable sets and biggest gains',
+      'Home: Settings and About tiles removed (they stay in the menu and behind the gear icon)',
+    ],
+  },
   {
     version: '0.5.0',
     date: '26 Dec 2026',
