@@ -459,3 +459,12 @@ details.loc > summary h2 { margin: 18px 0 8px; }
 .warn { color: var(--red, #c0392b); font-size: 14px; }
 .sugg { max-height: 50vh; margin-bottom: 10px; }
 #pf-q { margin-bottom: 6px; }
+
+/* ---------- About: folded release notes and licence ---------- */
+details.fold { margin: 8px 0; }
+details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 6px 0; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: '▸'; color: var(--ink); font-size: 18px; line-height: 1; display: inline-block; width: 1em; transition: transform .15s; }
+details.fold[open] > summary::before { transform: rotate(90deg); }
+details.fold > summary .meta { display: inline; }
+details.fold > ul, details.fold > pre { margin: 4px 0 10px; }

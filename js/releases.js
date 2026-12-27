@@ -6,6 +6,7 @@ export const RELEASES = [
     date: '',
     unreleased: true,
     notes: [
+      'About: every version of the release notes and the licence text are folded; tap one to open it',
       'Parts to find: a photo for every part and a search by part number, colour, name or set',
       'Missing parts typed by hand (also the ones recorded before) get photo, colour id and name from the parts list of their set, when number and colour match',
       'Typing a part number in a set suggests the matching parts of that set with photos (tap one to add it); colours are suggested from the LEGO colour names',
