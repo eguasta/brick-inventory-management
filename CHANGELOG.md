@@ -3,6 +3,11 @@
 All notable changes to Brick Inventory Management. The same notes appear on the app's **About** page.
 Released versions are also on the [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases) page.
 
+## Unreleased (changes since 0.8.1)
+
+- Storage: filters for status, theme, box and instructions plus a search, like My sets (kept apart from the My sets filters); each location opens and closes, with Open all / Close all, and the folded ones are remembered on this device; each set shows its status
+- Settings reorganised: Dropbox and backup on the left with Appearance below; on the right “Prices and currency” (currency, decimal separator, market prices) with Valuation rules below; the lists follow at full width, in four groups side by side (Set status · Box, instructions & stickers · Where & how · Restorations & costs)
+
 ## 0.8.1 — 26 Dec 2026
 
 - Currency in Settings → Appearance, as an ISO 4217 code (EUR, USD, GBP, CHF, …): it is the currency proposed for new amounts. Each amount has its own currency, chosen in a menu next to it (price paid, sale and asking price, your valuation, costs, restorations, wishlist max price and offers); the purchase and sale movements of the history carry amount and currency too. Everything recorded so far is EUR. Nothing is converted

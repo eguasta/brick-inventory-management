@@ -17,13 +17,10 @@ function usage(listKey, id) {
 }
 // How the editable lists are grouped.
 const LIST_GROUPS = [
-  ['Status', ['status', 'physical', 'condition']],
-  ['Box & instructions', ['box', 'instructions', 'paperCondition', 'stickers']],
-  ['Acquisition', ['acquisition']],
-  ['Storage', ['locations']],
-  ['Restoration', ['restoreTypes']],
-  ['Costs', ['costTypes']],
-  ['Catalog', ['themes']],
+  ['Set status', ['status', 'physical', 'condition']],
+  ['Box, instructions & stickers', ['box', 'instructions', 'paperCondition', 'stickers']],
+  ['Where & how', ['locations', 'acquisition', 'themes']],
+  ['Restorations & costs', ['restoreTypes', 'costTypes']],
 ];
 const getPath = p => p.split('.').reduce((o, k) => o?.[k], settings());
 function setPath(p, v) {
@@ -68,15 +65,18 @@ export function settingsPage() {
         ${sel('look.font', Object.entries(FONTS).map(([k, f]) => [k, f.label]), 'Font')}
         ${sel('look.size', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], 'Text size')}
         ${sel('look.mode', [['auto', 'Automatic (like the device)'], ['light', 'Light'], ['dark', 'Dark']], 'Light or dark')}
-        ${sel('format.decimal', [[',', 'Comma: 1.234,50'], ['.', 'Point: 1,234.50']], 'Decimal separator')}
-        ${sel('format.currency', CURRENCIES.map(([c, l]) => [c, `${c} — ${l}`]), 'Currency')}
       </div>
-      <p class="note">The same look and number format are used on all your devices. Number fields accept only the chosen decimal separator.
-        Each amount has its own currency, chosen in the menu next to it; the one chosen here (${esc(currency())}) is proposed for new amounts. Nothing is converted.</p>
+      <p class="note">The same look is used on all your devices.</p>
     </div>
 
-    <h2>Prices</h2>
+    </div><div class="setcol">
+    <h2>Prices and currency</h2>
     <div class="card f1">
+      <div class="f4">
+        ${sel('format.currency', CURRENCIES.map(([c, l]) => [c, `${c} — ${l}`]), 'Currency')}
+        ${sel('format.decimal', [[',', 'Comma: 1.234,50'], ['.', 'Point: 1,234.50']], 'Decimal separator')}
+      </div>
+      <p class="note">Each amount has its own currency, chosen in the menu next to it; the one chosen here (${esc(currency())}) is proposed for new amounts. Nothing is converted. Number fields accept only the chosen decimal separator.</p>
       ${store.prices.data && !p ? `<p class="err">prices.json is in ${esc(store.prices.data.currency || 'EUR')}: market prices are hidden until the next weekly update fetches them in ${esc(currency())}.</p>` : ''}
       <p>${p ? `Market prices for <b>${nPriced}</b> ${nPriced === 1 ? 'set' : 'sets'}, updated <b>${esc(pricesWhen())}</b>.` : 'The price updater has not written any prices yet.'}</p>
       <div class="f4">
@@ -89,9 +89,6 @@ export function settingsPage() {
         <button id="prices-reload">Reload prices</button></div>
     </div>
 
-    <h2>About</h2>
-    <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)} · <a href="#/about">Release notes and licence</a></p>
-    </div><div class="setcol">
     <h2>Valuation rules</h2>
     <div class="card">
       <p class="note">The estimate starts from the used market price (new for sealed sets) and is lowered by these percentages.</p>
@@ -105,9 +102,12 @@ export function settingsPage() {
       <div class="f4 pctgrid">${list('condition').map(c => pct('valuation.condition.' + c.id, c.label)).join('')}</div>
     </div>
 
+    </div></div>
+
     <h2>Lists</h2>
-    <p class="note">Rename, reorder, add or delete the choices used in your sets. Renaming updates every set automatically.</p>
-    ${LIST_GROUPS.map(([g, keys]) => `<h3 class="lgroup">${g}</h3>${store.LIST_DEFS.filter(d => keys.includes(d.key)).map(d => `<details class="card lst" id="lst-${d.key}"${ui.openLists.has(d.key) ? ' open' : ''}>
+    <p class="note">Rename, reorder, add or delete the choices used in your sets. Renaming updates every set automatically. Tap a list to open it.</p>
+    <div class="lgrid">
+    ${LIST_GROUPS.map(([g, keys]) => `<div class="lgcol"><h3 class="lgroup">${g}</h3>${store.LIST_DEFS.filter(d => keys.includes(d.key)).map(d => `<details class="card lst" id="lst-${d.key}"${ui.openLists.has(d.key) ? ' open' : ''}>
       <summary><b>${esc(d.label)}</b> <span class="meta">${list(d.key).length} ${list(d.key).length === 1 ? 'item' : 'items'}</span></summary>
       ${list(d.key).map((x, i, a) => `<div class="li">
         ${d.colors ? `<input type="color" id="c-${d.key}-${esc(x.id)}" data-li-color="${d.key}" data-id="${esc(x.id)}" value="${esc(x.color || '#7a7d86')}" aria-label="Colour of ${esc(x.label)}">` : ''}
@@ -116,8 +116,11 @@ export function settingsPage() {
         <button id="d-${d.key}-${esc(x.id)}" data-li-move="${d.key}" data-id="${esc(x.id)}" data-d="1" aria-label="Move down"${i < a.length - 1 ? '' : ' disabled'}>↓</button>
         <button class="x" data-li-del="${d.key}" data-id="${esc(x.id)}" aria-label="Delete ${esc(x.label)}">✕</button></div>`).join('') || '<p class="note">No items yet.</p>'}
       <form class="li add" data-li-add="${d.key}"><input id="a-${d.key}" placeholder="New item" aria-label="New item for ${esc(d.label)}"><button class="pri">Add</button></form>
-    </details>`).join('')}`).join('')}
-    </div></div>
+    </details>`).join('')}</div>`).join('')}
+    </div>
+
+    <h2>About</h2>
+    <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)} · <a href="#/about">Release notes and licence</a></p>
   </section>`;
 }
 
@@ -247,6 +250,7 @@ export const on = {
   // Remembers which lists are unfolded.
   toggle(e) {
     const k = e.id?.startsWith('lst-') && e.id.slice(4);
-    if (k) e.open ? ui.openLists.add(k) : ui.openLists.delete(k);
+    if (!k) return false;
+    e.open ? ui.openLists.add(k) : ui.openLists.delete(k); return true;
   },
 };

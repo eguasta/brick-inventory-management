@@ -1,0 +1,48 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Storage page: filters and foldable locations. Settings: Dropbox next to Prices and currency, lists in groups.
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const f = document.getElementById('f'), D = () => f.contentDocument, W = () => f.contentWindow;
+localStorage.removeItem('bim.closedLocs');
+f.src = '/#/locations';
+const pick = async (id, v) => { const s = D().getElementById(id); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); await wait(250); };
+const countSets = () => [...D().querySelectorAll('details.loc')].reduce((a, d) => a + d.querySelectorAll('[href^="#/set/"]').length, 0);
+(async () => {
+  try {
+    await until(() => D()?.getElementById('lflt-status'));
+    const locs = D().querySelectorAll('details.loc');
+    log(locs.length >= 1 && [...locs].every(d => d.open), 'locations shown as open sections: ' + locs.length);
+    const before = countSets();
+    await pick('lflt-status', 'sealed');
+    const after = countSets();
+    log(after >= 1 && after < before, `status filter narrows the sets (${before} → ${after})`);
+    log(!!D().getElementById('lflt-clear'), 'Clear filters shown');
+    D().getElementById('lflt-clear').click(); await wait(250);
+    log(countSets() === before, 'Clear filters shows all again');
+    const first = D().querySelector('details.loc'), lid = first.dataset.loc;
+    first.open = false; await wait(300);
+    log(JSON.parse(localStorage.getItem('bim.closedLocs') || '[]').includes(lid), 'folded location remembered');
+    W().location.hash = '#/'; await wait(400); W().location.hash = '#/locations'; await until(() => D().querySelector('details.loc'));
+    log(!D().querySelector(`details.loc[data-loc="${lid}"]`).open, 'still folded after leaving the page');
+    D().getElementById('loc-open-all').click(); await wait(250);
+    log([...D().querySelectorAll('details.loc')].every(d => d.open), 'Open all');
+    D().getElementById('loc-close-all').click(); await wait(250);
+    log([...D().querySelectorAll('details.loc')].every(d => !d.open), 'Close all');
+    D().getElementById('loc-open-all').click(); await wait(250);
+
+    W().location.hash = '#/settings'; await until(() => D().querySelector('.setcols'));
+    const cols = [...D().querySelectorAll('.setcol')].map(c => [...c.querySelectorAll(':scope > h2')].map(h => h.textContent.trim()));
+    log(cols[0][0] === 'Dropbox' && cols[0].includes('Appearance') && cols[1][0] === 'Prices and currency' && cols[1][1] === 'Valuation rules', 'columns: ' + JSON.stringify(cols));
+    const pc = D().querySelectorAll('.setcol')[1];
+    log(!!pc.querySelector('#st-format-currency') && !!pc.querySelector('#st-format-decimal'), 'currency and decimal separator in Prices and currency');
+    const groups = [...D().querySelectorAll('.lgrid .lgcol > .lgroup')].map(h => h.textContent);
+    const nLists = D().querySelectorAll('.lgrid details.lst').length;
+    log(groups.length === 4 && nLists === 12, `lists in ${groups.length} groups, ${nLists} lists: ${groups.join(' | ')}`);
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

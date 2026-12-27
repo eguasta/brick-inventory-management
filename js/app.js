@@ -115,7 +115,7 @@ view.addEventListener('input', e => dispatch('input', e.target));
 view.addEventListener('change', e => dispatch('change', e.target));
 view.addEventListener('submit', e => { e.preventDefault(); dispatch('submit', e.target); });
 view.addEventListener('click', e => { const b = e.target.closest('button'); if (b) dispatch('click', b); });
-view.addEventListener('toggle', e => settingsP.on.toggle(e.target), true);
+view.addEventListener('toggle', e => dispatch('toggle', e.target), true);
 
 // Links inside rows that are links themselves (see extS in ui/widgets.js).
 const openExt = e => {

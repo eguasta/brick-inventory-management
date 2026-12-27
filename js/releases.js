@@ -2,6 +2,15 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
+    version: 'Unreleased',
+    date: '',
+    unreleased: true,
+    notes: [
+      'Storage: filters for status, theme, box and instructions plus a search, like My sets (kept apart from the My sets filters); each location opens and closes, with Open all / Close all, and the folded ones are remembered on this device; each set shows its status',
+      'Settings reorganised: Dropbox and backup on the left with Appearance below; on the right “Prices and currency” (currency, decimal separator, market prices) with Valuation rules below; the lists follow at full width, in four groups side by side (Set status · Box, instructions & stickers · Where & how · Restorations & costs)',
+    ],
+  },
+  {
     version: '0.8.1',
     date: '26 Dec 2026',
     notes: [

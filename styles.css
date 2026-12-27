@@ -427,3 +427,16 @@ input[aria-invalid=true] { border-color: #d01012 !important; box-shadow: 0 0 0 2
 .amt input { flex: 1 1 0; width: 0; min-width: 0; }   /* lets the field shrink on narrow screens */
 select.cur { width: auto; flex: none; padding: 8px 6px; }
 .unit select.cur { min-height: 34px; padding: 4px 4px; font-size: 14px; }
+
+/* ---------- storage: foldable locations ---------- */
+.locbar { margin: -4px 0 4px; }
+.locbar button { min-height: 34px; padding: 4px 12px; font-size: 14px; }
+details.loc > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.loc > summary::-webkit-details-marker { display: none; }
+details.loc > summary::before { content: '▸'; color: var(--mute); width: 1em; transition: transform .15s; }
+details.loc[open] > summary::before { transform: rotate(90deg); }
+details.loc > summary h2 { margin: 18px 0 8px; }
+
+/* ---------- settings: lists in a grid of groups ---------- */
+.lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 20px; align-items: start; }
+.lgcol > .lgroup:first-child { margin-top: 6px; }
