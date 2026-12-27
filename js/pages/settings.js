@@ -3,10 +3,12 @@ import { CONFIG } from '../config.js';
 import * as dbx from '../dropbox.js';
 import * as store from '../store.js';
 import { applyLook, THEMES, FONTS } from '../look.js';
-import { esc, newId, today, whenText, parseInput, numInput, CURRENCIES, currency } from '../util.js';
+import { esc, newId, today, whenText, fmtDate, parseInput, numInput, CURRENCIES, currency } from '../util.js';
 import { state, sets, list, settings, pricesData } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
 import { REGIONS, pricesWhen } from '../ui/widgets.js';
+import * as cat from '../catalog.js';
+import * as pdb from '../parts-db.js';
 
 // How many times a list item is used by the sets.
 function usage(listKey, id) {
@@ -31,6 +33,7 @@ const sel = (path, options, label) => `<label>${label}<select id="st-${path.repl
   ${options.map(([v, l]) => `<option value="${esc(v)}"${String(getPath(path) ?? '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
 const pct = (path, label, unit = '%') => `<label>${label}<span class="unit"><input id="st-${path.replace(/\./g, '-')}" data-st="${path}" data-num="1" inputmode="decimal" value="${esc(numInput(getPath(path)))}"><span>${unit}</span></span></label>`;
 const ACTIONS_URL = () => CONFIG.repoUrl + '/actions/workflows/prices.yml';
+const CATALOG_URL = () => CONFIG.repoUrl + '/actions/workflows/catalog.yml';
 
 const lastBackup = () => { try { return +localStorage.getItem('bim.lastBackup') || 0; } catch { return 0; } };
 
@@ -45,6 +48,15 @@ export function settingsPage() {
       <p id="acct">Linked to Dropbox.</p>
       <p class="note">Data file: <code>Dropbox/Apps/&lt;your app folder&gt;/inventory.json</code>, photos in <code>/photos</code>, weekly copies in <code>/backups</code>, market prices in <code>/prices.json</code>.</p>
       <div class="row2"><button id="sync-now">Sync now</button><button class="x" id="unlink">Unlink this device</button></div>
+    </div>
+
+    <h2>Catalog</h2>
+    <div class="card f1">
+      <p id="cat-info">${catInfo || 'Set catalog and parts database: checking…'}</p>
+      <p class="note">From Rebrickable: every LEGO set, and the parts list of each set with photos (used to pick missing parts). Updated automatically on the 1st of every month by a GitHub Action.</p>
+      <div class="row2"><button id="cat-sync">Sync now</button>
+        <a class="btn" href="${esc(CATALOG_URL())}" target="_blank" rel="noopener">Update from Rebrickable now (GitHub)</a></div>
+      <p class="note">“Sync now” loads the latest catalog on this device. To fetch new sets from Rebrickable before the 1st, open GitHub, press “Run workflow”, wait about a minute, then “Sync now”.</p>
     </div>
 
     <h2>Backup</h2>
@@ -122,6 +134,16 @@ export function settingsPage() {
     <h2>About</h2>
     <p>${esc(CONFIG.appName)} — version ${esc(CONFIG.version)} · <a href="#/about">Release notes and licence</a></p>
   </section>`;
+}
+
+let catInfo = '';
+export async function loadCatalogInfo(fresh) {
+  const e = () => $('#cat-info');
+  try {
+    const [c, p] = await Promise.all([fresh ? cat.reloadCatalog() : cat.loadCatalog(), pdb.loadColors(fresh)]);
+    catInfo = `Set catalog: <b>${c.sets.length.toLocaleString()}</b> sets, updated <b>${fmtDate(c.updated)}</b>.<br>Parts database: updated <b>${fmtDate(p.updated)}</b>.`;
+    if (e()) e().innerHTML = catInfo;
+  } catch (err) { catInfo = esc(err.message); if (e()) e().innerHTML = catInfo; }
 }
 
 export async function loadAccount() {
@@ -226,6 +248,7 @@ export const on = {
     });
     if (b.id === 'backup-dl') { downloadBackup(); return true; }
     if (b.id === 'sync-now') return run(async () => { await store.flush(); await store.refresh(); });
+    if (b.id === 'cat-sync') return run(async () => { pdb.reset(); await loadCatalogInfo(true); toast('Catalog loaded again'); });
     if (b.id === 'unlink') return run(async () => {
       if (!await ask({ title: 'Unlink this device?', body: '<p>Your data stays in Dropbox. This device forgets the link and its local copy.</p>', ok: 'Unlink', danger: true })) return;
       if (state.dirty) await store.flush();

@@ -440,3 +440,18 @@ details.loc > summary h2 { margin: 18px 0 8px; }
 /* ---------- settings: lists in a grid of groups ---------- */
 .lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 20px; align-items: start; }
 .lgcol > .lgroup:first-child { margin-top: 6px; }
+
+/* ---------- part picker and part photos ---------- */
+.pimg { width: 44px; height: 44px; object-fit: contain; flex: none; background: #fff; border-radius: 6px; border: 1px solid var(--line, #ddd); }
+.prow.wimg { grid-template-columns: auto minmax(0, 1fr) auto; }
+.shop.wimg { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.picker { margin: 12px 0; }
+.picker #pk-q { margin: 10px 0 4px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; max-height: 70vh; overflow-y: auto; padding: 2px; }
+.ptile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px; min-height: 0; font-size: 13px; line-height: 1.25; }
+.ptile .pimg { width: 100%; height: 76px; margin-bottom: 4px; }
+.ptile .pcol { display: flex; align-items: center; gap: 4px; color: var(--mute); }
+.ptile .pcol i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); flex: none; }
+.ptile .pname { color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ptile.on { outline: 2px solid var(--accent, #d01012); }
+.ptile .pmiss { font-weight: 600; color: var(--accent, #d01012); }

@@ -2,12 +2,16 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
-    version: 'Unreleased',
-    date: '',
-    unreleased: true,
+    version: '0.8.2',
+    date: '27 Dec 2026',
     notes: [
+      'Parts database: the parts list of every set from Rebrickable (about 20,000 sets), with a photo of each part in its colour and the minifigures. In a set (Parts & work), “Pick from the parts list” shows the parts with photos: filter by number, colour or name and tap a part to record it as missing, tap again for more. Typing a part by hand still works',
+      'Photos of the parts in the missing parts of a set and in Parts to find',
+      'Catalog section in Settings, under Dropbox: dates of the set catalog and the parts database, “Sync now” to load the latest on this device, and a link to update from Rebrickable at once on GitHub',
+      'The set catalog and the parts database are updated on the 1st of every month (the set catalog was weekly)',
+      'Missing parts picked from the list also keep the colour id and the photo (colorId, img); optional fields, the data file format stays version 8',
       'Storage: filters for status, theme, box and instructions plus a search, like My sets (kept apart from the My sets filters); each location opens and closes, with Open all / Close all, and the folded ones are remembered on this device; each set shows its status',
-      'Settings reorganised: Dropbox and backup on the left with Appearance below; on the right “Prices and currency” (currency, decimal separator, market prices) with Valuation rules below; the lists follow at full width, in four groups side by side (Set status · Box, instructions & stickers · Where & how · Restorations & costs)',
+      'Settings reorganised: Dropbox, Catalog and Backup on the left with Appearance below; on the right “Prices and currency” (currency, decimal separator, market prices) with Valuation rules below; the lists follow at full width, in four groups side by side (Set status · Box, instructions & stickers · Where & how · Restorations & costs)',
     ],
   },
   {

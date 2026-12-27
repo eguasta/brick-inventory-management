@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.8.1**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md), if any.
+**Version 0.8.2**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md), if any.
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
@@ -19,8 +19,10 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 
 - Dashboard with key numbers, shortcuts to every section, notes and a news panel
 - Current date and time, and when the data was last saved to Dropbox
-- Set catalog (about 29,000 sets from Rebrickable, updated weekly by a GitHub Action):
+- Set catalog (about 29,000 sets from Rebrickable, updated on the 1st of every month by a GitHub Action):
   search by number or name and fill in name, year, theme, pieces and picture
+- Parts database (the parts list of about 20,000 sets, with photos and minifigures, updated monthly with the catalog):
+  pick the missing parts of a set from its list; photos in the set and in Parts to find. Settings → Catalog shows the dates and syncs
 - Sets: status, physical state, parts condition, stickers, box and instructions with condition,
   storage location, how acquired, photo, notes; required fields when a set is created
 - Set page: summary card (photo, status, location, cost, value, missing parts) and tabs
@@ -111,8 +113,11 @@ js/dropbox.js               Dropbox login (OAuth PKCE) and file API
 js/config.js                app key and version
 js/releases.js              release notes and licence
 CHANGELOG.md                release notes (same as the About page)
-catalog/sets.json           set catalog (built by .github/workflows/catalog.yml)
-scripts/build_catalog.py    builds the catalog from Rebrickable
+catalog/sets.json           set catalog (built monthly by .github/workflows/catalog.yml)
+catalog/parts/, colors.json parts list of every set in 256 files, and the colours (same workflow)
+scripts/build_catalog.py    builds the set catalog from Rebrickable
+scripts/build_parts.py      builds the parts database from Rebrickable
+js/parts-db.js              reads the parts database
 scripts/update_prices.py    weekly price updater (.github/workflows/prices.yml)
 tests/                      end-to-end tests in headless Chrome (see tests/README.md)
 sw.js                       offline support
@@ -156,7 +161,7 @@ Files in the app folder of your Dropbox:
       "manualValue": null, "askingPrice": null,
       "salePrice": null, "saleDate": "", "soldTo": "",
       "fromWish": { "added": "2024-04-01", "cond": "U", "maxPrice": 130, "maxCur": "EUR", "offer": 120, "offerCur": "EUR" },
-      "missing": [{ "id": "…", "code": "3001", "color": "Red", "desc": "Brick 2x4", "need": 2, "have": 0 }],
+      "missing": [{ "id": "…", "code": "3001", "color": "Red", "desc": "Brick 2x4", "need": 2, "have": 0,\n                    "colorId": 4, "img": "parts/elements/300121.jpg" }],
       "restorations": [{ "id": "…", "type": "cleaning", "date": "2026-12-26", "cost": 5, "cur": "EUR", "note": "", "at": 0 }],
       "costs": [{ "id": "…", "type": "shipping", "amount": 12, "cur": "EUR", "date": "2026-12-01", "note": "" }],
       "history": [{ "id": "…", "date": "2024-05-01", "at": 0, "type": "in", "from": "", "to": "", "note": "Bought", "amount": 120, "cur": "EUR" }],
@@ -207,7 +212,7 @@ Files in the app folder of your Dropbox:
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Set catalog data and images by [Rebrickable](https://rebrickable.com).
+MIT, see [LICENSE](LICENSE). Set catalog, parts lists and images by [Rebrickable](https://rebrickable.com).
 Fonts (Rubik, Nunito, Lora, JetBrains Mono) from Google Fonts under the SIL Open Font License 1.1.
 Market prices from the [BrickLink](https://www.bricklink.com) price guide; retail prices from [Brickset](https://brickset.com).
 LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this app.

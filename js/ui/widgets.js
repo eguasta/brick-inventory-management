@@ -1,4 +1,5 @@
 // Pieces of screen used by several pages: tags, pictures, set lists and grids, form fields, links, bar charts.
+import { imgUrl } from '../parts-db.js';
 import * as store from '../store.js';
 import * as val from '../value.js';
 import { esc, whenText, numInput, currency, CURRENCIES } from '../util.js';
@@ -121,3 +122,6 @@ export const on = {
     render(); return true;
   },
 };
+
+// Photo of a part from the parts database (Rebrickable images only).
+export const partImg = (img, alt = '') => { const u = imgUrl(img); return /^https:\/\/cdn\.rebrickable\.com\//.test(u) ? `<img class="pimg" src="${esc(u)}" alt="${esc(alt)}" loading="lazy">` : '<span class="pimg"></span>'; };

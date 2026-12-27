@@ -2,15 +2,15 @@
 import { esc } from '../util.js';
 import { sets, isSealed, isSold } from '../model.js';
 import { toast, run } from '../ui/core.js';
-import { partLinks } from '../ui/widgets.js';
+import { partLinks, partImg } from '../ui/widgets.js';
 
 function shopping() {
   const map = new Map();
   for (const [id, s] of Object.entries(sets())) for (const p of (isSealed(s) || isSold(s) ? [] : s.missing || [])) {
     const q = (+p.need || 0) - (+p.have || 0); if (q <= 0) continue;
     const k = (p.code || '').trim().toLowerCase() + '|' + (p.color || '').trim().toLowerCase();
-    const e = map.get(k) || { code: p.code, color: p.color, desc: p.desc, q: 0, sets: [] };
-    e.q += q; e.desc ||= p.desc; e.sets.push([id, s.number || s.name || 'Untitled']); map.set(k, e);
+    const e = map.get(k) || { code: p.code, color: p.color, desc: p.desc, img: p.img, q: 0, sets: [] };
+    e.q += q; e.desc ||= p.desc; e.img ||= p.img; e.sets.push([id, s.number || s.name || 'Untitled']); map.set(k, e);
   }
   return [...map.values()].sort((a, b) => String(a.code || '').localeCompare(String(b.code || ''), undefined, { numeric: true }));
 }
@@ -20,7 +20,7 @@ export function partsPage() {
   return `<section>
     <div class="head"><h1>Parts to find <small>${total ? total + ' pieces, ' + l.length + ' different' : ''}</small></h1>${l.length ? '<button id="copy-parts">Copy list</button>' : ''}</div>
     ${l.length ? `<p class="note">Identical parts needed by different sets are added together.</p>
-      <div class="plist">${l.map(e => `<div class="prow shop"><span class="q">${e.q}×</span>
+      <div class="plist">${l.map(e => `<div class="prow shop${e.img ? ' wimg' : ''}"><span class="q">${e.q}×</span>${e.img ? partImg(e.img, e.desc) : ''}
       <span class="pn"><b>${esc(e.code || 'No number')}</b> ${esc(e.color)}${e.desc ? ' — ' + esc(e.desc) : ''}<br>
       <span class="meta">For: ${e.sets.map(([id, n]) => `<a href="#/set/${encodeURIComponent(id)}">${esc(n)}</a>`).join(', ')}</span></span>
       ${partLinks(e.code)}</div>`).join('')}</div>`

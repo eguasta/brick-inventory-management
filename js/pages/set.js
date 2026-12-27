@@ -9,8 +9,34 @@ import { state, sets, list, labelOf, isSealed, isSold, missingOf, paidOf, restCo
   UNPAID, SEALED, SOLD, FOR_SALE, COMPLETE, INCOMPLETE, RESTORING, TO_CHECK } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
 import { statusTag, photoBox, blLink, extA, setLinks, partLinks, rebrickableLink, REGIONS, pricesWhen, pick, text, fixed, dateField,
-  amountBox, curNextTo } from '../ui/widgets.js';
+  amountBox, curNextTo, partImg } from '../ui/widgets.js';
 import { askNewSet } from './add.js';
+import * as pdb from '../parts-db.js';
+
+// Part picker: the parts of the set from the parts database, tap one to record it as missing.
+const pk = { id: null, rows: null, q: '', err: '', loading: false };
+const sameAs = (p, r) => String(p.code || '').toLowerCase() === r.code.toLowerCase() && (r.fig ? !p.colorId || p.colorId === -1 : +p.colorId === r.colorId);
+function openPicker(id, s) {
+  Object.assign(pk, { id, rows: null, q: '', err: '', loading: true }); render();
+  run(async () => {
+    try { pk.rows = await pdb.setParts(s.catalogNum); if (!pk.rows) pk.err = 'This set has no parts list in the database.'; }
+    catch (e) { pk.err = e.message; }
+    pk.loading = false; render();
+  });
+}
+function pickerHtml(s) {
+  if (pk.loading) return '<p class="note">Loading the parts list…</p>';
+  if (pk.err) return `<p class="err">${esc(pk.err)}</p>`;
+  const q = pk.q.trim().toLowerCase();
+  const rows = pk.rows.map((r, i) => [r, i]).filter(([r]) => !q || [r.code, r.color, r.name].join(' ').toLowerCase().includes(q));
+  const nPieces = pk.rows.reduce((a, r) => a + r.qty, 0);
+  return `<input id="pk-q" type="search" placeholder="Filter by number, colour or name" value="${esc(pk.q)}" aria-label="Filter parts">
+    <p class="note">${pk.rows.length} different parts, ${nPieces} pieces in all (spare parts left out). Tap a part to record one missing; tap again for more.</p>
+    <div class="pgrid">${rows.map(([r, i]) => { const m = (s.missing || []).find(p => sameAs(p, r)); return `<button class="ptile${m ? ' on' : ''}" data-pick="${i}" title="${esc(r.name)}">
+      ${partImg(r.img, r.name)}<span class="pc"><b>${esc(r.code)}</b> ×${r.qty}</span>
+      <span class="pcol">${r.fig ? 'Minifigure' : `<i style="background:#${esc(r.rgb)}"></i>${esc(r.color)}`}</span>
+      <span class="pname">${esc(r.name)}</span>${m ? `<span class="pmiss">${+m.need || 0} missing</span>` : ''}</button>`; }).join('') || '<p class="note">No part matches.</p>'}</div>`;
+}
 
 const SET_TABS = [['condition', 'Condition'], ['work', 'Parts & work'], ['money', 'Money'], ['details', 'Details']];
 
@@ -107,8 +133,8 @@ export function setPage(id) {
   const wm = workMode(s);
 
   /* ---- parts & work ---- */
-  const partRow = (p, edit) => { const done = (+p.have || 0) >= (+p.need || 0); return `<div class="prow${done ? ' done' : ''}">
-          <span class="pn"><b>${esc(p.code || '—')}</b> ${esc(p.color)}${p.desc ? ' — ' + esc(p.desc) : ''}${p.code ? '<br>' + partLinks(p.code) : ''}</span>
+  const partRow = (p, edit) => { const done = (+p.have || 0) >= (+p.need || 0); return `<div class="prow${done ? ' done' : ''}${p.img ? ' wimg' : ''}">
+          ${p.img ? partImg(p.img, p.desc) : ''}<span class="pn"><b>${esc(p.code || '—')}</b> ${esc(p.color)}${p.desc ? ' — ' + esc(p.desc) : ''}${p.code ? '<br>' + partLinks(p.code) : ''}</span>
           <span class="qty">${edit ? `<button id="pm-${esc(p.id)}" data-part="${esc(p.id)}" data-d="-1" aria-label="One fewer found">−</button>` : ''}
           <span>${+p.have || 0}/${+p.need || 0}</span>
           ${edit ? `<button id="pp-${esc(p.id)}" data-part="${esc(p.id)}" data-d="1" aria-label="One more found">+</button>
@@ -119,6 +145,10 @@ export function setPage(id) {
   const partsEdit = `
         <h2>Missing parts <small>${parts.length ? (m ? m + ' to find' : 'all found') : ''}</small></h2>
         ${parts.map(p => partRow(p, true)).join('') || '<p class="note">No missing parts recorded.</p>'}
+        ${s.catalogNum ? `<div class="picker">
+          <button id="pick-parts" class="${pk.id === id ? '' : 'pri'}">${pk.id === id ? 'Close the parts list' : 'Pick from the parts list (with photos)'}</button>
+          ${pk.id === id ? pickerHtml(s) : ''}</div>` : '<p class="note">Choose the set in the catalog (Details) to pick missing parts from its parts list with photos.</p>'}
+        <h3 class="lgroup">Or type a part</h3>
         <form class="addbox" id="add-part">
           <div class="f3"><label>Part number<input id="p-code" placeholder="e.g. 3001" autocapitalize="off"></label>
           <label>Colour<input id="p-color" placeholder="e.g. Red"></label>
@@ -305,6 +335,12 @@ async function suggestStatus(id, s, to, title, txt) {
 
 /* ---- events (ctx = { id, s } of the set on the page) ---- */
 export const on = {
+  input(t, { id }) {
+    if (t.id !== 'pk-q' || pk.id !== id) return false;
+    pk.q = t.value; const pos = t.selectionStart; render();
+    const el = $('#pk-q'); el?.focus(); el?.setSelectionRange(pos, pos);
+    return true;
+  },
   change(t, { id, s }) {
     if (!s) return false;
     if (t.dataset.f === 'status') return run(() => changeStatus(id, s, t));
@@ -341,6 +377,17 @@ export const on = {
   },
   click(b, { id, s }) {
     if (!s) return false;
+    if (b.id === 'pick-parts') { if (pk.id === id) { pk.id = null; render(); } else openPicker(id, s); return true; }
+    if (b.dataset.pick !== undefined) {
+      const r = pk.rows?.[+b.dataset.pick]; if (!r || pk.id !== id) return true;
+      const m = (s.missing ||= []).find(p => sameAs(p, r));
+      if (m && (+m.need || 0) >= r.qty) { toast(`The set has only ${r.qty} of this part`); return true; }
+      if (m) m.need = (+m.need || 0) + 1;
+      else s.missing.push({ id: uid(), code: r.code, color: r.color, colorId: r.colorId, desc: r.name, img: r.img, need: 1, have: 0 });
+      store.changed(id); render();
+      if (!m && (s.status === COMPLETE || s.status === TO_CHECK)) run(() => suggestStatus(id, s, INCOMPLETE, 'Set is incomplete?', 'You recorded a missing part. Mark the set as incomplete?'));
+      return true;
+    }
     if (b.dataset.tab) { ui.setTab.tab = b.dataset.tab; try { localStorage.setItem('bim.setTab', b.dataset.tab); } catch {} render(); return true; }
     if (b.dataset.part) {
       const p = s.missing.find(x => x.id === b.dataset.part); if (!p) return true;

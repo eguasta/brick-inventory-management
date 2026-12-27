@@ -15,6 +15,12 @@ export async function loadCatalog() {
   return loading;
 }
 export const catalog = () => cat;
+// Reads the catalog again, bypassing the browser cache (after a catalog update).
+export function reloadCatalog() {
+  cat = null;
+  loading = fetch('catalog/sets.json', { cache: 'reload' }).then(() => { loading = null; return loadCatalog(); });
+  return loading;
+}
 
 export function imageUrl(row) {
   const v = row?.[5];

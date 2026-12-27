@@ -55,7 +55,7 @@ function render() {
   view.innerHTML = (PAGES[r.name] || home.home)(r.arg);
   widgets.hydratePhotos();
   if (r.name === 'add' || r.name === 'wishadd') { add.renderCatalogResults(); add.prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
-  if (r.name === 'settings') settingsP.loadAccount();
+  if (r.name === 'settings') { settingsP.loadAccount(); settingsP.loadCatalogInfo(); }
   if (active) { const el = document.getElementById(active); if (el) el.focus({ preventScroll: true }); }
 }
 setRenderer(render);
