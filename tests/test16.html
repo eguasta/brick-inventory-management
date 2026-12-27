@@ -19,7 +19,7 @@ const type = async (el, v) => { el.value = v; el.dispatchEvent(new Event('input'
     D().querySelector('[data-tab=money]').click(); await until(() => D().getElementById('f-price'));
     const before = data().sets.a1.price;
     await type(D().getElementById('f-price'), '12.5');
-    log(data().sets.a1.price === before && D().getElementById('f-price').getAttribute('aria-invalid') === 'true', 'wrong price not saved, field red (' + before + ')');
+    log(+data().sets.a1.price === +before && D().getElementById('f-price').getAttribute('aria-invalid') === 'true', 'wrong price not saved, field red (' + before + ')');
     await type(D().getElementById('f-price'), '1.234,50');
     log(data().sets.a1.price === 1234.5, 'price 1.234,50 saved as 1234.5');
     await wait(300);

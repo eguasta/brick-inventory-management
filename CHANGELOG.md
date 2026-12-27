@@ -3,6 +3,13 @@
 All notable changes to Brick Inventory Management. The same notes appear on the app's **About** page.
 Released versions are also on the [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases) page.
 
+## Unreleased (changes since 0.8.2)
+
+- Parts to find: a photo for every part and a search by part number, colour, name or set
+- Missing parts typed by hand (also the ones recorded before) get photo, colour id and name from the parts list of their set, when number and colour match
+- Typing a part number in a set suggests the matching parts of that set with photos (tap one to add it); colours are suggested from the LEGO colour names
+- A typed part is checked against the parts list of the set: a number not in the set, a colour the part does not come in, or a part in several colours without a colour ask for confirmation; a match is saved with the database colour name and photo
+
 ## 0.8.2 — 27 Dec 2026
 
 - Parts database: the parts list of every set from Rebrickable (about 20,000 sets), with a photo of each part in its colour and the minifigures. In a set (Parts & work), “Pick from the parts list” shows the parts with photos: filter by number, colour or name and tap a part to record it as missing, tap again for more. Typing a part by hand still works

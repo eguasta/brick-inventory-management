@@ -48,7 +48,7 @@ const okDlg = async () => { await until(() => D().getElementById('dlg')?.open); 
     D().getElementById('start-rest').click(); await okDlg();
     log(data().sets.a3.status === 'restoring' && !!D().getElementById('add-rest'), 'start restoration: status and log');
     // add part to to-check -> suggest incomplete: use a3 now restoring -> no prompt; just check part add works
-    D().getElementById('p-code').value = '3001'; D().getElementById('add-part').requestSubmit(); await wait(500);
+    D().getElementById('p-code').value = '3001'; D().getElementById('p-color').value = 'Red'; D().getElementById('add-part').requestSubmit(); await wait(800);
     log(data().sets.a3.missing?.length === 1 && !D().getElementById('dlg').open, 'add part in restoration: no prompt');
     // sold: history only
     await go('a4'); log(tabs().includes('money') && !D().getElementById('add-rest'), 'sold: ' + tabs());

@@ -24,6 +24,38 @@ function openPicker(id, s) {
     pk.loading = false; render();
   });
 }
+// Parts lists already read, by catalog number (null while loading); used by the typed-part suggestions and checks.
+const lists = new Map();
+function listOf(s, then) {
+  if (!s.catalogNum) return null;
+  if (lists.has(s.catalogNum)) return lists.get(s.catalogNum);
+  lists.set(s.catalogNum, null);
+  pdb.setParts(s.catalogNum).then(r => { lists.set(s.catalogNum, r || []); then?.(); }, () => lists.set(s.catalogNum, []));
+  return null;
+}
+const tile = (r, attr, s) => { const m = (s.missing || []).find(p => sameAs(p, r)); return `<button type="button" class="ptile${m ? ' on' : ''}" ${attr} title="${esc(r.name)}">
+      ${partImg(r.img, r.name)}<span class="pc"><b>${esc(r.code)}</b> ×${r.qty}</span>
+      <span class="pcol">${r.fig ? 'Minifigure' : `<i style="background:#${esc(r.rgb)}"></i>${esc(r.color)}`}</span>
+      <span class="pname">${esc(r.name)}</span>${m ? `<span class="pmiss">${+m.need || 0} missing</span>` : ''}</button>`; };
+// Parts of the set whose number starts with what is typed (or whose name contains it).
+function suggestions(s) {
+  const q = ($('#p-code')?.value || '').trim().toLowerCase(), rows = listOf(s, () => fillSugg(s));
+  if (!q || !s.catalogNum) return '';
+  if (rows === null) return '<p class="note">Loading the parts list…</p>';
+  const hits = rows.map((r, i) => [r, i]).filter(([r]) => r.code.toLowerCase().startsWith(q) || r.name.toLowerCase().includes(q)).slice(0, 12);
+  return hits.length ? `<p class="note">In this set — tap to add:</p><div class="pgrid sugg">${hits.map(([r, i]) => tile(r, `data-sug="${i}"`, s)).join('')}</div>`
+    : `<p class="warn">No part “${esc(q)}” in the parts list of this set.</p>`;
+}
+function fillSugg(s) { const e = $('#p-sugg'); if (e) e.innerHTML = suggestions(s); }
+// Records one more missing piece of a part from the set's list.
+function addFromRow(id, s, r) {
+  const m = (s.missing ||= []).find(p => sameAs(p, r));
+  if (m && (+m.need || 0) >= r.qty) { toast(`The set has only ${r.qty} of this part`); return; }
+  if (m) m.need = (+m.need || 0) + 1;
+  else s.missing.push({ id: uid(), code: r.code, color: r.color, colorId: r.colorId, desc: r.name, img: r.img, need: 1, have: 0 });
+  store.changed(id); render();
+  if (!m && (s.status === COMPLETE || s.status === TO_CHECK)) run(() => suggestStatus(id, s, INCOMPLETE, 'Set is incomplete?', 'You recorded a missing part. Mark the set as incomplete?'));
+}
 function pickerHtml(s) {
   if (pk.loading) return '<p class="note">Loading the parts list…</p>';
   if (pk.err) return `<p class="err">${esc(pk.err)}</p>`;
@@ -32,10 +64,7 @@ function pickerHtml(s) {
   const nPieces = pk.rows.reduce((a, r) => a + r.qty, 0);
   return `<input id="pk-q" type="search" placeholder="Filter by number, colour or name" value="${esc(pk.q)}" aria-label="Filter parts">
     <p class="note">${pk.rows.length} different parts, ${nPieces} pieces in all (spare parts left out). Tap a part to record one missing; tap again for more.</p>
-    <div class="pgrid">${rows.map(([r, i]) => { const m = (s.missing || []).find(p => sameAs(p, r)); return `<button class="ptile${m ? ' on' : ''}" data-pick="${i}" title="${esc(r.name)}">
-      ${partImg(r.img, r.name)}<span class="pc"><b>${esc(r.code)}</b> ×${r.qty}</span>
-      <span class="pcol">${r.fig ? 'Minifigure' : `<i style="background:#${esc(r.rgb)}"></i>${esc(r.color)}`}</span>
-      <span class="pname">${esc(r.name)}</span>${m ? `<span class="pmiss">${+m.need || 0} missing</span>` : ''}</button>`; }).join('') || '<p class="note">No part matches.</p>'}</div>`;
+    <div class="pgrid">${rows.map(([r, i]) => tile(r, `data-pick="${i}"`, s)).join('') || '<p class="note">No part matches.</p>'}</div>`;
 }
 
 const SET_TABS = [['condition', 'Condition'], ['work', 'Parts & work'], ['money', 'Money'], ['details', 'Details']];
@@ -150,10 +179,12 @@ export function setPage(id) {
           ${pk.id === id ? pickerHtml(s) : ''}</div>` : '<p class="note">Choose the set in the catalog (Details) to pick missing parts from its parts list with photos.</p>'}
         <h3 class="lgroup">Or type a part</h3>
         <form class="addbox" id="add-part">
-          <div class="f3"><label>Part number<input id="p-code" placeholder="e.g. 3001" autocapitalize="off"></label>
-          <label>Colour<input id="p-color" placeholder="e.g. Red"></label>
+          <div class="f3"><label>Part number<input id="p-code" placeholder="e.g. 3001" autocapitalize="off" autocomplete="off"></label>
+          <label>Colour<input id="p-color" placeholder="e.g. Red" list="p-colors" autocomplete="off"></label>
           <label>Qty<input id="p-need" type="number" min="1" value="1" inputmode="numeric"></label></div>
           <label>Description (optional)<input id="p-desc" placeholder="e.g. Brick 2×4"></label>
+          <div id="p-sugg"></div>
+          <datalist id="p-colors">${pdb.colorNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>
           <button class="pri">Add missing part</button>
         </form>
         <p class="note">Use + and − to record how many you have found; the row is crossed out when complete.</p>`;
@@ -335,7 +366,8 @@ async function suggestStatus(id, s, to, title, txt) {
 
 /* ---- events (ctx = { id, s } of the set on the page) ---- */
 export const on = {
-  input(t, { id }) {
+  input(t, { id, s }) {
+    if (t.id === 'p-code' && s) { fillSugg(s); return true; }
     if (t.id !== 'pk-q' || pk.id !== id) return false;
     pk.q = t.value; const pos = t.selectionStart; render();
     const el = $('#pk-q'); el?.focus(); el?.setSelectionRange(pos, pos);
@@ -380,13 +412,11 @@ export const on = {
     if (b.id === 'pick-parts') { if (pk.id === id) { pk.id = null; render(); } else openPicker(id, s); return true; }
     if (b.dataset.pick !== undefined) {
       const r = pk.rows?.[+b.dataset.pick]; if (!r || pk.id !== id) return true;
-      const m = (s.missing ||= []).find(p => sameAs(p, r));
-      if (m && (+m.need || 0) >= r.qty) { toast(`The set has only ${r.qty} of this part`); return true; }
-      if (m) m.need = (+m.need || 0) + 1;
-      else s.missing.push({ id: uid(), code: r.code, color: r.color, colorId: r.colorId, desc: r.name, img: r.img, need: 1, have: 0 });
-      store.changed(id); render();
-      if (!m && (s.status === COMPLETE || s.status === TO_CHECK)) run(() => suggestStatus(id, s, INCOMPLETE, 'Set is incomplete?', 'You recorded a missing part. Mark the set as incomplete?'));
-      return true;
+      addFromRow(id, s, r); return true;
+    }
+    if (b.dataset.sug !== undefined) {
+      const r = lists.get(s.catalogNum)?.[+b.dataset.sug]; if (!r) return true;
+      addFromRow(id, s, r); $('#p-code')?.focus(); return true;
     }
     if (b.dataset.tab) { ui.setTab.tab = b.dataset.tab; try { localStorage.setItem('bim.setTab', b.dataset.tab); } catch {} render(); return true; }
     if (b.dataset.part) {
@@ -427,10 +457,26 @@ export const on = {
       const code = $('#p-code').value.trim(), color = $('#p-color').value.trim(), desc = $('#p-desc').value.trim();
       const need = Math.max(1, parseInt($('#p-need').value) || 1);
       if (!code && !desc) { toast('Enter a part number or a description'); return true; }
-      (s.missing ||= []).push({ id: uid(), code, color, desc, need, have: 0 });
-      store.changed(id); $('#p-code')?.focus();
-      if (s.status === COMPLETE || s.status === TO_CHECK) run(() => suggestStatus(id, s, INCOMPLETE, 'Set is incomplete?', 'You recorded a missing part. Mark the set as incomplete?'));
-      return true;
+      return run(async () => {
+        const rows = s.catalogNum ? await pdb.setParts(s.catalogNum).catch(() => null) : null;
+        let row = null, problem = '';
+        if (rows && code) {
+          const same = pdb.matches(rows, code), hit = pdb.matches(rows, code, color);
+          if (!same.length) problem = `Part <b>${esc(code)}</b> is not in the parts list of this set.`;
+          else if (color && !hit.length) problem = `In this set part <b>${esc(code)}</b> comes in: ${esc(same.map(r => r.color || 'minifigure').join(', '))}; not in “${esc(color)}”.`;
+          else if (hit.length === 1) row = hit[0];
+          else if (!color) problem = `In this set part <b>${esc(code)}</b> comes in several colours (${esc(same.map(r => r.color).join(', '))}): write the colour.`;
+        }
+        if (!problem && color && !row && pdb.colorNames().length && !pdb.colorNames().some(n => n.toLowerCase() === color.toLowerCase()))
+          problem = `“${esc(color)}” is not a LEGO colour name of the database (e.g. Red, Light Bluish Gray).`;
+        if (problem && !await ask({ title: 'Check this part', body: `<p>${problem}</p><p>Add it anyway?</p>`, ok: 'Add anyway' })) return;
+        const p = row ? { id: uid(), code: row.code, color: row.color, colorId: row.colorId, desc: desc || row.name, img: row.img, need: Math.min(need, row.qty), have: 0 }
+          : { id: uid(), code, color, desc, need, have: 0 };
+        const old = row && (s.missing ||= []).find(x => sameAs(x, row));
+        if (old) old.need = Math.min(row.qty, (+old.need || 0) + need); else (s.missing ||= []).push(p);
+        store.changed(id); render(); $('#p-code')?.focus();
+        if (s.status === COMPLETE || s.status === TO_CHECK) await suggestStatus(id, s, INCOMPLETE, 'Set is incomplete?', 'You recorded a missing part. Mark the set as incomplete?');
+      });
     }
     if (f.id === 'add-rest') {
       const cost = parseInput($('#r-cost').value);

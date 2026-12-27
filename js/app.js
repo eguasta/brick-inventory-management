@@ -23,6 +23,7 @@ import * as value from './pages/value.js';
 import * as analytics from './pages/analytics.js';
 import * as settingsP from './pages/settings.js';
 import * as about from './pages/about.js';
+import * as pdb from './parts-db.js';
 
 /* ================= routes ================= */
 const PAGES = {
@@ -56,6 +57,14 @@ function render() {
   widgets.hydratePhotos();
   if (r.name === 'add' || r.name === 'wishadd') { add.renderCatalogResults(); add.prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
   if (r.name === 'settings') { settingsP.loadAccount(); settingsP.loadCatalogInfo(); }
+  if (r.name === 'set' || r.name === 'parts') {
+    // colour names for the part form, and photos for parts typed by hand
+    if (!pdb.colorsInfo()) pdb.loadColors().then(() => { if (r.name === 'set' && !document.querySelector('[aria-invalid=true]')) rerender(); }, () => {});
+    // saved without redrawing; the page is redrawn only when no field is being typed in or marked wrong
+    let got = false;
+    pdb.enrich(sets(), id => { store.changed(id, true); got = true; })
+      .then(() => { if (got && !document.querySelector('[aria-invalid=true]')) rerender(); });
+  }
   if (active) { const el = document.getElementById(active); if (el) el.focus({ preventScroll: true }); }
 }
 setRenderer(render);

@@ -455,3 +455,7 @@ details.loc > summary h2 { margin: 18px 0 8px; }
 .ptile .pname { color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ptile.on { outline: 2px solid var(--accent, #d01012); }
 .ptile .pmiss { font-weight: 600; color: var(--accent, #d01012); }
+
+.warn { color: var(--red, #c0392b); font-size: 14px; }
+.sugg { max-height: 50vh; margin-bottom: 10px; }
+#pf-q { margin-bottom: 6px; }

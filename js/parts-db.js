@@ -32,3 +32,32 @@ export async function setParts(num) {
 
 // Forget what was loaded, so the next use reads the files again (after a catalog update).
 export function reset() { shards.clear(); colors = null; }
+
+const low = v => String(v ?? '').trim().toLowerCase();
+// The rows of a set's list with this part number (and colour, by id or name, when given).
+export function matches(rows, code, color, colorId) {
+  const c = low(code); if (!c || !rows) return [];
+  return rows.filter(r => low(r.code) === c && (colorId !== undefined && colorId !== null && colorId !== '' ? r.colorId === +colorId : !low(color) || low(r.color) === low(color)));
+}
+// Colour names of the database, for the colour field suggestions.
+export const colorNames = () => colors ? Object.values(colors.colors).map(c => c[0]).filter(n => n && !n.startsWith('[')).sort() : [];
+
+// Fills in photo, colour id and description of missing parts recorded by hand, from the parts list of their set.
+// Each part is looked at once per session; calls changed(id) for every set it completed.
+const tried = new Set();
+export async function enrich(allSets, changed) {
+  for (const [id, s] of Object.entries(allSets)) {
+    const todo = (s.missing || []).filter(p => !p.img && p.code && !tried.has(id + '/' + p.id));
+    if (!todo.length || !s.catalogNum) continue;
+    todo.forEach(p => tried.add(id + '/' + p.id));
+    let rows; try { rows = await setParts(s.catalogNum); } catch { return; }
+    let any = false;
+    for (const p of todo) {
+      const m = matches(rows, p.code, p.color, p.colorId);
+      const r = m.length === 1 ? m[0] : m.find(x => x.img); if (!r) continue;
+      if (m.length > 1 && !low(p.color)) continue;   // same part in several colours: the colour decides
+      p.img = r.img; p.colorId = r.colorId; p.color ||= r.color; p.desc ||= r.name; p.code = r.code; any = true;
+    }
+    if (any) changed(id);
+  }
+}

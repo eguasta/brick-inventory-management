@@ -315,11 +315,11 @@ let timer = null;
 function schedule(ms = 2000) { clearTimeout(timer); timer = setTimeout(flush, ms); }
 
 // Call after changing state.data. Pass the id of the set (or note) that changed.
-export function changed(id) {
+export function changed(id, quiet) {
   const item = id && (state.data.sets[id] || state.data.notes[id] || state.data.wishlist[id]);
   if (item) item.updated = Date.now();
   assignInvIds(state.data);   // new sets get their inventory id here
-  state.dirty = true; keepLocal(); setSync('pending'); emit('data'); schedule();
+  state.dirty = true; keepLocal(); setSync('pending'); if (!quiet) emit('data'); schedule();
 }
 export function listsChanged() { state.data.listsUpdated = Date.now(); changed(); }
 export function settingsChanged() { state.data.settingsUpdated = Date.now(); changed(); }
