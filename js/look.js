@@ -1,4 +1,4 @@
-// Appearance: colour theme, accent colour, font, text size, light/dark. Chosen in Settings,
+// Appearance: colour theme, accent colour, logo, font, text size, light/dark. Chosen in Settings,
 // synced through inventory.json and remembered on the device so the page opens in the right look.
 const LOOK_KEY = 'bim.look';
 
@@ -16,6 +16,10 @@ export const FONTS = {
   nunito: { label: 'Nunito (rounded)', css: 'Nunito, system-ui, sans-serif', google: 'Nunito:wght@400;500;700;800' },
   lora: { label: 'Lora (serif)', css: 'Lora, Georgia, serif', google: 'Lora:wght@400;500;700' },
   mono: { label: 'JetBrains Mono', css: '"JetBrains Mono", Consolas, monospace', google: 'JetBrains+Mono:wght@400;500;700;800' },
+};
+// App logos (icons/logos/<key>.svg): shown in the header and as the browser tab icon.
+export const LOGOS = {
+  classic: 'Classic', top: 'From above', stack: 'Stack', check: 'Check', tag: 'Tag', monogram: 'Monogram B',
 };
 const SIZES = { small: 0.92, normal: 1, large: 1.1 };
 
@@ -55,6 +59,9 @@ export function applyLook(look) {
   root.dataset.mode = ['light', 'dark'].includes(look.mode) ? look.mode : 'auto';
   root.dataset.theme = look.theme || 'classic';
   loadFont(f);
+  const logo = `icons/logos/${LOGOS[look.logo] ? look.logo : 'classic'}.svg`;
+  st.setProperty('--logo', `url("${logo}")`);
+  document.querySelector('link[rel=icon]')?.setAttribute('href', logo);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.header);
   try { localStorage.setItem(LOOK_KEY, key); } catch {}
 }

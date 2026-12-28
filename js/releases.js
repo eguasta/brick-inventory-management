@@ -2,10 +2,14 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
-    version: 'Unreleased',
-    date: '',
-    unreleased: true,
+    version: '0.8.3',
+    date: '28 Dec 2026',
     notes: [
+      'Amazon tab in sets and wishlist sets from 2017 on: paste the link of the Amazon page (or the ASIN) and the Keepa chart of the Amazon prices appears (sold by Amazon, new and used from other sellers), for 3 months, 1 year or all; tap it to open Keepa. A link searches the set on Amazon',
+      'The wishlist set page has two tabs: Offers & notes, and Amazon',
+      'Settings → Prices and currency: the Amazon store of the charts (Amazon.it by default, also .de, .fr, .es, .co.uk, .com)',
+      'Six app logos to choose from in Settings → Appearance (Classic, From above, Stack, Check, Tag, Monogram B), used in the header and as the browser tab icon',
+      'New optional fields: asin on sets and wishlist sets (kept when a wishlist set is bought), settings.look.logo and settings.prices.amazon; the data file format stays version 8',
       'About: every version of the release notes and the licence text are folded; tap one to open it',
       'Parts to find: a photo for every part and a search by part number, colour, name or set',
       'Missing parts typed by hand (also the ones recorded before) get photo, colour id and name from the parts list of their set, when number and colour match',

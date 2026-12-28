@@ -138,6 +138,7 @@ view.addEventListener('keydown', openExt, true);
 view.addEventListener('error', e => {
   const img = e.target;
   if (img.tagName !== 'IMG' || img.dataset.photo) return;
+  if (img.closest('.keepa')) { const p = document.createElement('span'); p.className = 'note'; p.textContent = 'Keepa has no chart for this ASIN, or it could not be reached.'; img.replaceWith(p); return; }
   const s = document.createElement('span'); s.className = 'ph-num small';
   img.replaceWith(s);
 }, true);

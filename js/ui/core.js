@@ -20,6 +20,8 @@ export const filters = { q: '', status: '', location: '', box: '', instructions:
 export const ui = {
   setsView: (() => { try { return localStorage.getItem('bim.setsView') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } })(),
   setTab: { id: null, tab: null },      // open tab of the set page
+  wishTab: 'offers',                    // open tab of a wishlist set
+  keepaRange: (() => { try { return localStorage.getItem('bim.keepaRange') || '365'; } catch { return '365'; } })(),   // days in the Keepa chart
   catQuery: '', catError: '',           // catalog search
   valueSort: 'value', valueEdit: false, // Value page
   soldYear: '',                         // Sold page

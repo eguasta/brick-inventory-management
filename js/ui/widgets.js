@@ -3,7 +3,7 @@ import { imgUrl } from '../parts-db.js';
 import * as store from '../store.js';
 import * as val from '../value.js';
 import { esc, whenText, numInput, currency, CURRENCIES } from '../util.js';
-import { list, labelOf, pricesData, setTitle, copyLabel, REQUIRED } from '../model.js';
+import { list, labelOf, pricesData, setTitle, copyLabel, settings, REQUIRED } from '../model.js';
 import { view, ui, render } from './core.js';
 
 /* ---- status tag ---- */
@@ -42,6 +42,49 @@ const extS = (href, label) => `<span class="ext" role="link" tabindex="0" data-e
 export const setLinks = (s, nested) => val.blNumber(s) ? `<span class="extl">${(nested ? extS : extA)(blLink(s), 'BrickLink')}${(nested ? extS : extA)(bsLink(s), 'Brickset')}</span>` : '';
 export const partLinks = code => code ? `<span class="extl">${extA(blPart(code), 'BrickLink')}${extA(bsPart(code), 'Brickset')}</span>` : '<span></span>';
 export const rebrickableLink = s => s.catalogNum ? extA(`https://rebrickable.com/sets/${encodeURIComponent(s.catalogNum)}/`, 'Rebrickable') : '';
+
+/* ---- Amazon price history (Keepa chart) ---- */
+// Shown for sets from KEEPA_FROM on, once the Amazon code (ASIN) of the set is known.
+export const KEEPA_FROM = 2017;
+export const keepaOk = o => +o?.year >= KEEPA_FROM;
+// [store, label, Keepa domain id]
+export const AMAZONS = [['it', 'Amazon.it', 8], ['de', 'Amazon.de', 3], ['fr', 'Amazon.fr', 4], ['es', 'Amazon.es', 9], ['co.uk', 'Amazon.co.uk', 2], ['com', 'Amazon.com', 1]];
+const amazon = () => AMAZONS.find(a => a[0] === settings()?.prices?.amazon) || AMAZONS[0];
+const KEEPA_RANGES = [['90', '3 months'], ['365', '1 year'], ['3650', 'All']];
+// The ASIN from an Amazon page link or a typed code: '' when empty, null when it is neither.
+export function parseAsin(v) {
+  v = String(v || '').trim(); if (!v) return '';
+  const m = /(?:\/dp\/|\/gp\/product\/|\/gp\/aw\/d\/|\/ASIN\/|[?&]asin=)([A-Z0-9]{10})(?![A-Z0-9])/i.exec(v) || /^([A-Z0-9]{10})$/i.exec(v);
+  return m ? m[1].toUpperCase() : null;
+}
+// attrs: extra attributes for the input (data-id on the wishlist).
+export function amazonBlock(o, attrs = '') {
+  const [dom, label, kd] = amazon(), q = encodeURIComponent('LEGO ' + (o.number || o.name || ''));
+  const r = KEEPA_RANGES.some(([k]) => k === ui.keepaRange) ? ui.keepaRange : '365';
+  const a = /^[A-Z0-9]{10}$/.test(o.asin || '') ? o.asin : '';
+  const g = `https://graph.keepa.com/pricehistory.png?asin=${a}&amp;domain=${dom}&amp;range=${r}&amp;amazon=1&amp;new=1&amp;used=1&amp;salesrank=0&amp;width=800&amp;height=300`;
+  return `<h2>Amazon price history <small>Keepa</small></h2>
+    <div class="f2"><label>Amazon link or ASIN<input id="asin" data-asin="1" ${attrs} value="${esc(o.asin || '')}" placeholder="Paste the link of the Amazon page" autocomplete="off"></label>
+      <p class="note">Look for the set on ${extA(`https://www.amazon.${dom}/s?k=${q}`, label)}, open its page, copy the link and paste it here.</p></div>
+    ${a ? `<div class="row2"><span class="seg" role="group" aria-label="Period">${KEEPA_RANGES.map(([k, l]) => `<button data-keepa-range="${k}" aria-pressed="${k === r}">${l}</button>`).join('')}</span>
+        ${extA(`https://keepa.com/#!product/${kd}-${a}`, 'Open on Keepa')}</div>
+      <a class="keepa" href="https://keepa.com/#!product/${kd}-${a}" target="_blank" rel="noopener" data-graph="${g}"><img src="${g}" width="800" height="300" alt="Amazon price history of ${esc(setTitle(o))}, chart by Keepa" loading="lazy" referrerpolicy="no-referrer"></a>
+      <p class="note">${label} · orange: sold by Amazon · blue: new from other sellers · black: used. Tap the chart to open it on Keepa.</p>`
+    : '<p class="note">Once the link is pasted, the chart of the Amazon prices appears here.</p>'}`;
+}
+// Saves a pasted link or code on o; false (and a message) when it is not an Amazon link.
+export function saveAsin(o, input, toast) {
+  const a = parseAsin(input.value);
+  if (a === null) { input.setAttribute('aria-invalid', 'true'); toast('This is not an Amazon page link or ASIN'); return false; }
+  input.removeAttribute('aria-invalid');
+  if (a) o.asin = a; else delete o.asin;
+  return true;
+}
+export function keepaClick(b) {
+  if (!b.dataset.keepaRange) return false;
+  ui.keepaRange = b.dataset.keepaRange; try { localStorage.setItem('bim.keepaRange', ui.keepaRange); } catch {}
+  render(); return true;
+}
 
 /* ---- market prices ---- */
 export const REGIONS = [['europe', 'Europe'], ['eu', 'European Union'], ['north_america', 'North America'], ['asia', 'Asia'], ['oceania', 'Oceania'], ['', 'Whole world']];

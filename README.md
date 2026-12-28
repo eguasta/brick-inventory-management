@@ -7,7 +7,7 @@ phone, and can be installed to the home screen.
 **Your data stays in your own Dropbox**: `inventory.json`, a `photos/` folder and `prices.json`,
 inside the app's folder (`Dropbox/Apps/<app name>/`). This repository contains only the app code.
 
-**Version 0.8.2**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md), if any.
+**Version 0.8.3**, plus the changes listed as *Unreleased* in [CHANGELOG.md](CHANGELOG.md), if any.
 Release notes are also on the app's **About** page and in the
 [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases).
 
@@ -26,12 +26,14 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 - Sets: status, physical state, parts condition, stickers, box and instructions with condition,
   storage location, how acquired, photo, notes; required fields when a set is created
 - Set page: summary card (photo, status, location, cost, value, missing parts) and tabs
-  Condition, Parts & work, Money, Details
+  Condition, Parts & work, Money, Amazon (sets from 2017 on), Details
 - Status flows: missing parts and restorations appear only when the status needs them (a closed history
   otherwise), and the app offers the matching status when parts are found or work is recorded
 - Sealed sets: box, instructions and stickers fixed; no missing parts or restorations
 - Missing parts per set, and one combined list of parts to find
 - Links to BrickLink and Brickset for sets and parts
+- Amazon price history (Keepa chart) for sets from 2017 on, in the set and in the wishlist: paste the Amazon link once
+- Six app logos to choose from in Settings → Appearance
 - Restoration log per set, and an overview of all restorations
 - Costs per set (purchase, restorations, shipping, replacement parts, …)
 - Market prices from the BrickLink price guide (for sale now and sold in the last 6 months,
@@ -143,8 +145,8 @@ Files in the app folder of your Dropbox:
   "schema": 8,
   "lists": { "status": [{ "id": "complete", "label": "Complete", "color": "#237841" }], "...": [] },
   "listsUpdated": 0,
-  "settings": { "prices": { "region": "europe", "vat": "Y" }, "valuation": { "noBox": 15, "...": 0 },
-                "look": { "theme": "classic", "accent": "", "font": "rubik", "size": "normal", "mode": "auto" },
+  "settings": { "prices": { "region": "europe", "vat": "Y", "amazon": "it" }, "valuation": { "noBox": 15, "...": 0 },
+                "look": { "theme": "classic", "accent": "", "logo": "classic", "font": "rubik", "size": "normal", "mode": "auto" },
                 "format": { "decimal": ",", "currency": "EUR" } },
   "settingsUpdated": 0,
   "nextInvNo": 42,
@@ -158,7 +160,7 @@ Files in the app folder of your Dropbox:
       "physical": "built", "condition": "good", "stickers": "applied",
       "box": "yes", "boxCond": "good", "instructions": "yes", "instrCond": "mint", "notes": "",
       "acquisition": "bought", "price": 120, "priceCur": "EUR", "acquiredFrom": "Flea market", "acquiredDate": "2024-05-01",
-      "manualValue": null, "askingPrice": null,
+      "manualValue": null, "askingPrice": null, "asin": "B0B5CQ7TF2",
       "salePrice": null, "saleDate": "", "soldTo": "",
       "fromWish": { "added": "2024-04-01", "cond": "U", "maxPrice": 130, "maxCur": "EUR", "offer": 120, "offerCur": "EUR" },
       "missing": [{ "id": "…", "code": "3001", "color": "Red", "desc": "Brick 2x4", "need": 2, "have": 0,\n                    "colorId": 4, "img": "parts/elements/300121.jpg" }],
@@ -182,6 +184,7 @@ Files in the app folder of your Dropbox:
   changes and is never reused. The `<id>` key is the internal id used to link devices and photos.
 - `history` types: `in` (entered the collection), `status` (from → to status id), `move` (from → to location id), `out` (sold).
   `in` and `out` also carry the purchase and sale price as `amount` and `cur`.
+- `asin` (optional, sets and wishlist sets) is the Amazon product code used for the Keepa price chart; it is moved to the set when a wishlist set is bought.
 - `fromWish` is kept when a wishlist item is bought, so the wishlist can show what was bought from it.
 - `deleted` records when an item was deleted, so other devices delete it too when merging; records older than 90 days are removed.
 - Merging two versions: for each set, note and wishlist item the newest `updated` wins; `lists` and `settings` go with the newest `listsUpdated` / `settingsUpdated`.
@@ -212,7 +215,7 @@ Files in the app folder of your Dropbox:
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Set catalog, parts lists and images by [Rebrickable](https://rebrickable.com).
+MIT, see [LICENSE](LICENSE). Set catalog, parts lists and images by [Rebrickable](https://rebrickable.com). Amazon price charts by [Keepa](https://keepa.com).
 Fonts (Rubik, Nunito, Lora, JetBrains Mono) from Google Fonts under the SIL Open Font License 1.1.
 Market prices from the [BrickLink](https://www.bricklink.com) price guide; retail prices from [Brickset](https://brickset.com).
 LEGO® is a trademark of the LEGO Group, which does not sponsor, authorise or endorse this app.

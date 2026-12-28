@@ -19,6 +19,6 @@ Each line shows how many checks passed; failures are printed in full. Needs Goog
 ## Files
 
 - `setup.html`, `setup3.html`: write the sample data (setup3: sets, wishlist, notes) into the browser.
-- `test2b` … `test21`: one flow each (adding sets, status flows, wishlist, inventory ids, decimal separator,
+- `test2b` … `test22`: one flow each (adding sets, status flows, wishlist, inventory ids, decimal separator,
   notes, currencies, …). The first comment in each file says what it checks.
 - `serve.ps1`: the local web server. `runall.ps1`: runs the pages in headless Chrome.

@@ -5,8 +5,8 @@ import * as val from '../value.js';
 import * as cat from '../catalog.js';
 import { esc, uid, num, numOrNull, money, today, fmtDate, parseInput, isBadNum, numInput, numberHint, currency, moneyOf, sumOf } from '../util.js';
 import { state, sets, labelOf, isSold, paidOf, setTitle, copyKey, applyCatalog, themeIdFor, pricesData, setAmount, syncMoves, UNPAID, SEALED } from '../model.js';
-import { $, route, ui, toast, ask, run } from '../ui/core.js';
-import { statusTag, photoBox, setLinks, rebrickableLink, extA, viewToggle, collection, priceStatusNote, amountBox, curNextTo } from '../ui/widgets.js';
+import { $, route, ui, render, toast, ask, run } from '../ui/core.js';
+import { statusTag, photoBox, setLinks, rebrickableLink, extA, viewToggle, collection, priceStatusNote, amountBox, curNextTo, amazonBlock, keepaOk, saveAsin, keepaClick } from '../ui/widgets.js';
 import { askNewSet, catalogSearchBox } from './add.js';
 
 export const PRIORITIES = [['must', 'Must have'], ['nice', 'Nice to have'], ['someday', 'Someday']];
@@ -81,6 +81,8 @@ export function wishPage(id) {
   const cond = condOf(w), e = val.priceEntry(pricesData(), w);
   const base = val.marketBase(e, cond), rrp = val.retailOf(e, currency()), stock = e?.stock?.[cond];
   const offers = sortedOffers(w), noPrice = (w.offers || []).filter(o => !num(o.price));
+  const tabs = [['offers', 'Offers & notes'], ...(keepaOk(w) ? [['amazon', 'Amazon']] : [])];
+  const tab = tabs.some(([k]) => k === ui.wishTab) ? ui.wishTab : 'offers';
   const sel = (k, label, opts) => `<label>${label}<select id="w-${k}" data-w="${k}" data-id="${esc(id)}">${opts.map(([v, l]) => `<option value="${v}"${(w[k] || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
   const offerRow = (o, i) => { const t = total(o), c = curOf(o); return `<div class="offer${i === 0 ? ' best' : ''}">
       <span class="oprice"><b>${money(t, c)}</b>${num(o.shipping) ? `<span class="meta">${money(num(o.price), c)} + ${money(num(o.shipping), c)} shipping</span>` : ''}</span>
@@ -104,6 +106,8 @@ export function wishPage(id) {
         <p class="extrow">Search on ${shopLinks(w)}</p>
       </div>
     </div>
+    ${tabs.length > 1 ? `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-wtab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>` : ''}
+    ${tab === 'amazon' ? `<div class="amz">${amazonBlock(w, `data-id="${esc(id)}"`)}</div>` : `
     ${ownedCount(w) ? `<p class="note">You already own ${ownedCount(w)} ${ownedCount(w) === 1 ? 'copy' : 'copies'} of this set.</p>` : ''}
 
     <h2>Offers seen <small>${offers.length ? offers.length + ', cheapest first (price + shipping)' : ''}</small></h2>
@@ -125,7 +129,7 @@ export function wishPage(id) {
     </form>
 
     <h2>Notes</h2>
-    <textarea id="w-note" data-w="note" data-id="${esc(id)}" rows="5" aria-label="Notes">${esc(w.note)}</textarea>
+    <textarea id="w-note" data-w="note" data-id="${esc(id)}" rows="5" aria-label="Notes">${esc(w.note)}</textarea>`}
     <div class="row2"><button data-wish-buy="${esc(id)}">Bought elsewhere</button><button class="x" data-wish-del="${esc(id)}">Remove from the wishlist</button></div>
   </section>`;
 }
@@ -154,6 +158,7 @@ async function buy(wid, offerId) {
   if (bought && o && num(o.shipping)) s.costs = [{ id: uid(), type: 'shipping', amount: num(o.shipping), cur: curOf(o), date: base.acquiredDate || today(), note: o.where || '' }];
   if (row) applyCatalog(s, row, true);
   else Object.assign(s, { catalogNum: w.catalogNum, number: w.number, name: w.name, year: w.year, pieces: numOrNull(w.pieces), img: w.img, theme: themeIdFor(w.theme) });
+  if (w.asin) s.asin = w.asin;
   delete wishes()[wid]; state.data.deleted[wid] = Date.now();
   store.changed(nid);
   location.hash = '#/set/' + encodeURIComponent(nid); toast('Moved to your collection');
@@ -190,6 +195,7 @@ const wishOnPage = () => route().name === 'wish' ? wishes()[route().arg] : null;
 
 export const on = {
   change(t) {
+    if (t.dataset.asin && t.dataset.id) { const w = wishes()[t.dataset.id]; if (w && saveAsin(w, t, toast)) store.changed(t.dataset.id); return true; }
     if (t.dataset.wc) { const w = wishes()[t.dataset.id]; if (w) { w[t.dataset.wc] = t.value; store.changed(t.dataset.id); } return true; }   // currency of the max price
     if (!t.dataset.w) return false;
     const w = wishes()[t.dataset.id], k = t.dataset.w;
@@ -197,6 +203,8 @@ export const on = {
     return true;
   },
   click(b) {
+    if (b.dataset.wtab) { ui.wishTab = b.dataset.wtab; render(); return true; }
+    if (route().name === 'wish' && keepaClick(b)) return true;
     if (b.dataset.cat && route().name === 'wishadd') return run(() => addWish(b.dataset.cat));
     if (b.dataset.wishBuy) return run(() => buy(b.dataset.wishBuy, b.dataset.offer));
     if (b.dataset.offerDel) {

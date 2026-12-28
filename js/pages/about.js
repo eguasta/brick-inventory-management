@@ -24,6 +24,7 @@ export function aboutPage() {
     <h2>Credits</h2>
     <ul>
       <li>Set catalog, parts lists and images: ${ext('https://rebrickable.com', 'Rebrickable')}${cat.catalog() ? ' (catalog updated ' + esc(cat.catalog().updated) + ')' : ''}</li>
+      <li>Amazon price charts: ${ext('https://keepa.com', 'Keepa')}</li>
       <li>Market prices: ${ext('https://www.bricklink.com', 'BrickLink')} price guide; retail prices: ${ext('https://brickset.com', 'Brickset')}</li>
       <li>Storage: ${ext('https://www.dropbox.com', 'Dropbox')} API</li>
       <li>Fonts from ${ext('https://fonts.google.com', 'Google Fonts')}: Rubik (default), Nunito, Lora, JetBrains Mono — all under the SIL Open Font License 1.1</li>

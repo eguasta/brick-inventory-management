@@ -40,9 +40,7 @@ label { display: grid; gap: 4px; font-size: 14px; color: var(--mute); margin-bot
 header { background: var(--y); color: var(--yi); position: sticky; top: 0; z-index: 5; padding-top: env(safe-area-inset-top); }
 header .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; }
 .brand { color: var(--yi); text-decoration: none; font-weight: 800; font-size: 20px; display: flex; align-items: center; gap: 10px; }
-.logo { width: 30px; height: 22px; border-radius: 4px; background: #d01012; position: relative; }
-.logo::before, .logo::after { content: ""; position: absolute; top: -5px; width: 9px; height: 6px; border-radius: 3px 3px 0 0; background: #d01012; }
-.logo::before { left: 4px; } .logo::after { right: 4px; }
+.logo { width: 32px; height: 32px; flex: none; background: var(--logo, url("icons/logos/classic.svg")) center / contain no-repeat; }
 .sync { font-size: 13px; }
 .sync:empty { display: none; }
 .sync.error { color: var(--yi); font-weight: 700; text-decoration: underline wavy #d01012; }
@@ -468,3 +466,13 @@ details.fold > summary::before { content: '▸'; color: var(--ink); font-size: 1
 details.fold[open] > summary::before { transform: rotate(90deg); }
 details.fold > summary .meta { display: inline; }
 details.fold > ul, details.fold > pre { margin: 4px 0 10px; }
+
+/* ---- logo picker and Amazon / Keepa chart ---- */
+.lbl { margin: 4px 0 6px; font-weight: 600; }
+.logos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.logobtn { gap: 8px; padding-left: 6px; }
+.logobtn img { width: 32px; height: 32px; }
+.logobtn.on { border: 2px solid var(--ink); font-weight: 700; }
+.amz .seg { margin: 4px 0; }
+.keepa { display: block; margin: 8px 0 4px; max-width: 800px; }
+.keepa img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

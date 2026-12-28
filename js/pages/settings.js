@@ -2,11 +2,11 @@
 import { CONFIG } from '../config.js';
 import * as dbx from '../dropbox.js';
 import * as store from '../store.js';
-import { applyLook, THEMES, FONTS } from '../look.js';
+import { applyLook, THEMES, FONTS, LOGOS } from '../look.js';
 import { esc, newId, today, whenText, fmtDate, parseInput, numInput, CURRENCIES, currency } from '../util.js';
 import { state, sets, list, settings, pricesData } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
-import { REGIONS, pricesWhen } from '../ui/widgets.js';
+import { REGIONS, pricesWhen, AMAZONS } from '../ui/widgets.js';
 import * as cat from '../catalog.js';
 import * as pdb from '../parts-db.js';
 
@@ -71,6 +71,9 @@ export function settingsPage() {
     <div class="card">
       <div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button class="themebtn${look.theme === k ? ' on' : ''}" data-theme-pick="${k}" aria-pressed="${look.theme === k}">
         <span class="sw" style="background:${t.header};border-color:${t.accent}"><i style="background:${t.accent}"></i></span>${esc(t.label)}</button>`).join('')}</div>
+      <p class="lbl">Logo</p>
+      <div class="logos">${Object.entries(LOGOS).map(([k, l]) => `<button class="logobtn${(look.logo || 'classic') === k ? ' on' : ''}" data-logo-pick="${k}" aria-pressed="${(look.logo || 'classic') === k}">
+        <img src="icons/logos/${k}.svg" alt="" width="40" height="40">${esc(l)}</button>`).join('')}</div>
       <div class="f4">
         <label>Accent colour<span class="row2 tight"><input type="color" id="st-look-accent" data-st="look.accent" value="${esc(look.accent || THEMES[look.theme]?.accent || '#d01012')}">
           ${look.accent ? '<button id="accent-reset" class="linkbtn">Use the theme colour</button>' : ''}</span></label>
@@ -94,6 +97,7 @@ export function settingsPage() {
       <div class="f4">
         ${sel('prices.region', REGIONS, 'Market (where sales happen)')}
         ${sel('prices.vat', [['Y', 'Including VAT'], ['N', 'Excluding VAT']], 'Prices')}
+        ${sel('prices.amazon', AMAZONS.map(([k, l]) => [k, l]), 'Amazon store (Keepa charts)')}
       </div>
       <p class="note">Every Monday a GitHub Action reads your set numbers (collection and wishlist) from Dropbox, gets the BrickLink price guide and Brickset retail prices, and writes <code>prices.json</code> to your Dropbox. Prices stay private.</p>
       <div class="row2"><button id="updater-token">Create a Dropbox token for the price updater</button>
@@ -238,6 +242,7 @@ export const on = {
   },
   click(b) {
     if (b.dataset.themePick) { settings().look.theme = b.dataset.themePick; settings().look.accent = ''; store.settingsChanged(); applyLook(settings().look); return true; }
+    if (b.dataset.logoPick) { settings().look.logo = b.dataset.logoPick; store.settingsChanged(); applyLook(settings().look); return true; }
     if (b.id === 'accent-reset') { settings().look.accent = ''; store.settingsChanged(); applyLook(settings().look); return true; }
     if (b.id === 'prices-reload') return run(async () => { await store.loadPrices(true); toast(pricesData() ? 'Prices loaded' : 'No prices.json on Dropbox yet'); render(); });
     if (b.id === 'updater-token') return run(async () => {

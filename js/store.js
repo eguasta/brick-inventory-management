@@ -64,14 +64,14 @@ export const DEFAULT_LISTS = {
 
 // Settings shared by every device (synced through inventory.json).
 export const DEFAULT_SETTINGS = {
-  prices: { region: 'europe', vat: 'Y' },
+  prices: { region: 'europe', vat: 'Y', amazon: 'it' },   // amazon: the Amazon store of the Keepa charts
   // Valuation adjustments in percent, applied to the used market price.
   valuation: {
     noBox: 15, boxFront: 8, boxDamaged: 5, noInstr: 10, instrCopy: 7, instrDamaged: 3,
     missingWeight: 2, maxMissing: 60,
     condition: { excellent: 0, good: 5, worn: 15, yellowed: 25 },
   },
-  look: { theme: 'classic', accent: '', font: 'rubik', size: 'normal', mode: 'auto' },
+  look: { theme: 'classic', accent: '', logo: 'classic', font: 'rubik', size: 'normal', mode: 'auto' },
   format: { decimal: ',', currency: 'EUR' },   // decimal separator (',' or '.') and currency proposed for new amounts (ISO 4217)
 };
 

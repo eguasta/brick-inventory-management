@@ -1,0 +1,66 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Amazon tab with the Keepa chart (sets from 2017 on), on sets and wishlist; logo choice in Settings.
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const f = document.getElementById('f'), D = () => f.contentDocument, W = () => f.contentWindow;
+// a wishlist set from 2019 and one from 2005
+const st = JSON.parse(localStorage.getItem('bim.data'));
+st.data.wishlist = { w9: { catalogNum: '75192-1', number: '75192', name: 'Millennium Falcon', year: '2017', theme: '', cond: 'N', priority: 'must', offers: [], note: '', created: Date.now() },
+  w8: { catalogNum: '10179-1', number: '10179', name: 'Millennium Falcon UCS', year: '2007', theme: '', cond: 'U', priority: 'nice', offers: [], note: '', created: Date.now() - 1000 } };
+localStorage.setItem('bim.data', JSON.stringify(st));
+localStorage.removeItem('bim.setTab'); localStorage.removeItem('bim.keepaRange');
+f.src = '/#/set/a1';
+const type = async (id, v) => { const s = D().getElementById(id); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); await wait(300); };
+const tabNames = () => [...D().querySelectorAll('.tabs [role=tab]')].map(b => b.textContent.trim());
+const graph = () => D().querySelector('.keepa')?.dataset.graph || '';   // the chart image itself may not load in the headless test
+(async () => {
+  try {
+    await until(() => D()?.querySelector('.tabs [role=tab]'));
+    log(!tabNames().includes('Amazon'), 'set from 1984: no Amazon tab · ' + tabNames().join(', '));
+    W().location.hash = '#/set/a5'; await until(() => tabNames().includes('Amazon'));
+    log(tabNames().includes('Amazon'), 'set from 2022: Amazon tab · ' + tabNames().join(', '));
+    D().querySelector('[data-tab=amazon]').click(); await until(() => D().getElementById('asin'));
+    log(!!D().querySelector('.amz a[href*="amazon.it/s?k=LEGO%2010497"]'), 'search link on Amazon.it');
+    log(!graph(), 'no chart before the link');
+    await type('asin', 'hello world');
+    log(D().getElementById('asin').getAttribute('aria-invalid') === 'true', 'a wrong link is marked');
+    await type('asin', 'https://www.amazon.it/LEGO-10497-Galaxy-Explorer/dp/B0B5CQ7TF2/ref=sr_1_1?keywords=lego');
+    await until(() => graph());
+    log(/asin=B0B5CQ7TF2/.test(graph()) && /domain=it/.test(graph()) && /range=365/.test(graph()), 'chart from the link: ' + graph().slice(0, 90));
+    log(JSON.parse(localStorage.getItem('bim.data')).data.sets.a5.asin === 'B0B5CQ7TF2', 'ASIN saved on the set');
+    log(!!D().querySelector('a[href="https://keepa.com/#!product/8-B0B5CQ7TF2"]'), 'Open on Keepa link');
+    D().querySelector('[data-keepa-range="90"]').click(); await wait(300);
+    log(/range=90/.test(graph()), 'period 3 months');
+    await type('asin', 'b0b5cq7tf2');
+    log(D().getElementById('asin').value === 'B0B5CQ7TF2', 'a typed code is accepted');
+
+    W().location.hash = '#/wish/w9'; await until(() => D().querySelector('[data-wtab]'));
+    log(tabNames().join() === 'Offers & notes,Amazon', 'wishlist tabs: ' + tabNames().join(', '));
+    log(!!D().getElementById('add-offer'), 'offers shown first');
+    D().querySelector('[data-wtab=amazon]').click(); await until(() => D().getElementById('asin'));
+    await type('asin', 'https://www.amazon.it/dp/B075NT1KHB');
+    await until(() => graph());
+    log(/asin=B075NT1KHB/.test(graph()) && JSON.parse(localStorage.getItem('bim.data')).data.wishlist.w9.asin === 'B075NT1KHB', 'wishlist chart and ASIN saved');
+    W().location.hash = '#/wish/w8'; await until(() => D().getElementById('add-offer'));
+    log(!D().querySelector('[data-wtab]'), 'wishlist set from 2007: no tabs');
+
+    W().location.hash = '#/settings'; await until(() => D().querySelector('[data-logo-pick]'));
+    log(D().querySelectorAll('[data-logo-pick]').length === 6, 'six logos to choose from');
+    D().querySelector('[data-logo-pick=tag]').click(); await wait(300);
+    const css = D().documentElement.style.getPropertyValue('--logo'), fav = D().querySelector('link[rel=icon]').getAttribute('href');
+    log(/tag\.svg/.test(css) && fav === 'icons/logos/tag.svg', 'logo applied to header and tab icon: ' + css + ' ' + fav);
+    log(JSON.parse(localStorage.getItem('bim.data')).data.settings.look.logo === 'tag', 'logo saved in the settings');
+    const lg = getComputedStyle(D().querySelector('header .logo')).backgroundImage;
+    log(/tag\.svg/.test(lg), 'header shows it');
+    await type('st-prices-amazon', 'de');
+    W().location.hash = '#/set/a5'; await until(() => graph());
+    log(/domain=de/.test(graph()) && !!D().querySelector('a[href="https://keepa.com/#!product/3-B0B5CQ7TF2"]'), 'Amazon store from Settings: .de');
+    D().querySelector('[data-keepa-range="365"]')?.click(); await wait(200);
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

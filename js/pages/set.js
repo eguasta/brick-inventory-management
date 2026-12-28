@@ -8,6 +8,7 @@ import { state, sets, list, labelOf, isSealed, isSold, missingOf, paidOf, restCo
   setTitle, copyKey, copiesOf, copyLabel, logMove, workMode, pricesData, setAmount,
   UNPAID, SEALED, SOLD, FOR_SALE, COMPLETE, INCOMPLETE, RESTORING, TO_CHECK } from '../model.js';
 import { $, ui, render, toast, ask, run } from '../ui/core.js';
+import { amazonBlock, keepaOk, saveAsin, keepaClick } from '../ui/widgets.js';
 import { statusTag, photoBox, blLink, extA, setLinks, partLinks, rebrickableLink, REGIONS, pricesWhen, pick, text, fixed, dateField,
   amountBox, curNextTo, partImg } from '../ui/widgets.js';
 import { askNewSet } from './add.js';
@@ -67,7 +68,7 @@ function pickerHtml(s) {
     <div class="pgrid">${rows.map(([r, i]) => tile(r, `data-pick="${i}"`, s)).join('') || '<p class="note">No part matches.</p>'}</div>`;
 }
 
-const SET_TABS = [['condition', 'Condition'], ['work', 'Parts & work'], ['money', 'Money'], ['details', 'Details']];
+const SET_TABS = [['condition', 'Condition'], ['work', 'Parts & work'], ['money', 'Money'], ['amazon', 'Amazon'], ['details', 'Details']];
 
 // The condition of the box or instructions is asked only when there is something on paper to judge.
 const hasBox = s => !!s.box && s.box !== 'no';
@@ -283,10 +284,11 @@ export function setPage(id) {
     </div>`;
 
   /* ---- tabs ---- */
-  const tabs = SET_TABS.filter(([k]) => k !== 'work' || workHtml);
+  const tabs = SET_TABS.filter(([k]) => (k !== 'work' || workHtml) && (k !== 'amazon' || keepaOk(s)));
   if (ui.setTab.id !== id) ui.setTab = { id, tab: s.status === RESTORING && workHtml ? 'work' : localStorage.getItem('bim.setTab') || 'condition' };
   if (!tabs.some(([k]) => k === ui.setTab.tab)) ui.setTab.tab = 'condition';
-  const body = { condition: conditionHtml, work: workHtml, money: moneyHtml, details: detailsHtml }[ui.setTab.tab];
+  const body = { condition: conditionHtml, work: workHtml, money: moneyHtml, details: detailsHtml,
+    amazon: ui.setTab.tab === 'amazon' ? `<div class="amz">${amazonBlock(s)}</div>` : '' }[ui.setTab.tab];
 
   /* ---- summary ---- */
   const est = sold ? null : estimateOf(s);
@@ -376,6 +378,7 @@ export const on = {
   change(t, { id, s }) {
     if (!s) return false;
     if (t.dataset.f === 'status') return run(() => changeStatus(id, s, t));
+    if (t.dataset.asin) { if (saveAsin(s, t, toast)) store.changed(id); return true; }
     if (t.dataset.fc) { s[t.dataset.fc] = t.value; store.syncMoves(s); store.changed(id); return true; }   // currency of an amount
     if (t.dataset.f) {
       const k = t.dataset.f;
@@ -409,6 +412,7 @@ export const on = {
   },
   click(b, { id, s }) {
     if (!s) return false;
+    if (keepaClick(b)) return true;
     if (b.id === 'pick-parts') { if (pk.id === id) { pk.id = null; render(); } else openPicker(id, s); return true; }
     if (b.dataset.pick !== undefined) {
       const r = pk.rows?.[+b.dataset.pick]; if (!r || pk.id !== id) return true;
