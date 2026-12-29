@@ -2,6 +2,16 @@
 // The first entry, marked unreleased, lists the changes made since the last release.
 export const RELEASES = [
   {
+    version: 'Unreleased',
+    date: '',
+    unreleased: true,
+    notes: [
+      'Home: the news panel has two tabs, News (as before) and New sets',
+      'New sets: the catalog sets from 2026 on (with parts), with a theme filter; the first 8 are shown and the others fold behind a triangle. Sets that appeared in the catalog in the last 120 days come first, marked New. Each row shows Owned or ★ Wishlist, or a + Wishlist button that adds the set to the wishlist',
+      'The monthly catalog update now records the date each set first appears in the catalog (catalog/new.json), starting from the catalog of 27 Dec 2026',
+    ],
+  },
+  {
     version: '0.8.3',
     date: '28 Dec 2026',
     notes: [

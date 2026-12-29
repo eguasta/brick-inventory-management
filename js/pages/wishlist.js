@@ -165,7 +165,7 @@ async function buy(wid, offerId) {
 }
 
 // Adding a set: a dialog asks the essentials at once. Only the first price seen is required.
-async function addWish(num) {
+export async function addWish(num) {
   const row = cat.catalog()?.byNum.get(num); if (!row) return;
   const have = Object.entries(wishes()).find(([, w]) => w.catalogNum === row[0]);
   if (have) { location.hash = '#/wish/' + encodeURIComponent(have[0]); toast(row[0] + ' is already on the wishlist'); return; }

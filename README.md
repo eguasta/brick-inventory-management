@@ -17,7 +17,8 @@ Created by [eguasta](https://github.com/eguasta): idea, design and testing. Code
 
 ## Features
 
-- Dashboard with key numbers, shortcuts to every section, notes and a news panel
+- Dashboard with key numbers, shortcuts to every section, notes and a panel with two tabs: News, and New sets
+  (catalog sets from 2026 on with a theme filter, the ones new in the catalog first, + Wishlist on each)
 - Current date and time, and when the data was last saved to Dropbox
 - Set catalog (about 29,000 sets from Rebrickable, updated on the 1st of every month by a GitHub Action):
   search by number or name and fill in name, year, theme, pieces and picture
@@ -115,7 +116,7 @@ js/dropbox.js               Dropbox login (OAuth PKCE) and file API
 js/config.js                app key and version
 js/releases.js              release notes and licence
 CHANGELOG.md                release notes (same as the About page)
-catalog/sets.json           set catalog (built monthly by .github/workflows/catalog.yml)
+catalog/new.json            date each set first appeared in the catalog, for New sets on Home (same workflow)
 catalog/parts/, colors.json parts list of every set in 256 files, and the colours (same workflow)
 scripts/build_catalog.py    builds the set catalog from Rebrickable
 scripts/build_parts.py      builds the parts database from Rebrickable

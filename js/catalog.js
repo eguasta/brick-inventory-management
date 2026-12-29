@@ -15,9 +15,20 @@ export async function loadCatalog() {
   return loading;
 }
 export const catalog = () => cat;
+
+// When each set first appeared in the catalog (catalog/new.json, kept by the monthly update):
+// { since: date the tracking started, first: { set_num: date } }.
+let fresh = null;
+export const firstSeen = () => fresh;
+export function loadFirstSeen(reload) {
+  if (fresh && !reload) return Promise.resolve(fresh);
+  return fetch('catalog/new.json', reload ? { cache: 'reload' } : {}).then(r => r.ok ? r.json() : {}).catch(() => ({}))
+    .then(j => (fresh = { since: j.since || '', first: j.first || {} }));
+}
+
 // Reads the catalog again, bypassing the browser cache (after a catalog update).
 export function reloadCatalog() {
-  cat = null;
+  cat = null; fresh = null;
   loading = fetch('catalog/sets.json', { cache: 'reload' }).then(() => { loading = null; return loadCatalog(); });
   return loading;
 }

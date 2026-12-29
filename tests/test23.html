@@ -1,0 +1,51 @@
+<!DOCTYPE html><html><body style="margin:0"><pre id="out" style="margin:0;padding:4px;font-size:12px;position:fixed;top:0;left:0;right:0;z-index:9;background:#fff;color:#000">running</pre>
+<iframe id="f" style="width:1100px;height:700px;border:0;margin-top:200px"></iframe>
+<script>if (location.hostname !== "localhost") throw new Error("Tests run only on the local test server, see tests/README.md");
+// Home: News and New sets tabs; New sets lists catalog sets from 2026 on, new ones first, with a theme filter and + Wishlist.
+const out = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (c, ms = 20000) => { const t = Date.now(); while (!c() && Date.now() - t < ms) await wait(100); return c(); };
+const log = (ok, msg) => { out.push((ok ? 'PASS ' : 'FAIL ') + msg); document.getElementById('out').textContent = out.join('\n'); };
+const f = document.getElementById('f'), D = () => f.contentDocument, W = () => f.contentWindow;
+const data = () => JSON.parse(localStorage.getItem('bim.data')).data;
+localStorage.removeItem('bim.newsTab');
+(async () => {
+  try {
+    // two 2026 sets from the catalog; one of them is reported as new by a stand-in catalog/new.json
+    const c = await (await fetch('/catalog/sets.json')).json();
+    const y26 = c.sets.filter(r => r[2] >= 2026 && r[4] > 0);
+    const fresh = y26[Math.floor(y26.length / 2)][0], today = new Date().toISOString().slice(0, 10);
+    f.src = '/#/';
+    await until(() => D()?.querySelector('[data-ntab]'));
+    const realFetch = W().fetch.bind(W());
+    W().fetch = (u, o) => String(u).includes('catalog/new.json')
+      ? Promise.resolve(new Response(JSON.stringify({ since: '2026-12-27', first: { [fresh]: today, '6080-1': today } }), { headers: { 'Content-Type': 'application/json' } }))
+      : realFetch(u, o);
+    log(D().querySelector('[data-ntab=news]').getAttribute('aria-selected') === 'true' && /not configured/.test(D().querySelector('.news').textContent), 'News tab first, as before');
+    D().querySelector('[data-ntab=new]').click();
+    await until(() => D().querySelector('.nrow'));
+    const rows = () => [...D().querySelectorAll('.news .nrow')];
+    const shown = rows().length, opt = D().querySelector('#new-theme option').textContent;
+    log(opt === `All themes (${y26.length})`, 'all sets from 2026 on with parts: ' + opt);
+    log(D().querySelectorAll('.news > .rows .nrow').length === 8 && !!D().querySelector('.news details.fold'), 'first 8 shown, the others folded: ' + shown);
+    const first = rows()[0];
+    log(first.textContent.includes(fresh.replace(/-1$/, '')) && !!first.querySelector('.tag.good'), 'the new set comes first, marked New');
+    log(!D().querySelector('.news').textContent.includes('6080 '), 'old sets are not listed even if new in the catalog');
+    log(localStorage.getItem('bim.newsTab') === 'new', 'tab remembered');
+    const sel = D().getElementById('new-theme'), theme = [...sel.options].find(o => o.value === 'Star Wars') ? 'Star Wars' : sel.options[1].value;
+    sel.value = theme; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(300);
+    const all = rows();
+    log(all.length > 0 && all.every(r => r.querySelector('.meta').textContent.startsWith(theme)), `theme filter ${theme}: ${all.length} sets`);
+    const btn = D().querySelector('[data-newwish]'), num = btn.dataset.newwish;
+    btn.click(); await until(() => D().getElementById('dlg')?.open);
+    D().getElementById('aw-price').value = '99';
+    D().getElementById('dlg').querySelector('button[value=ok]').click(); await wait(600);
+    log(Object.values(data().wishlist || {}).some(w => w.catalogNum === num) && W().location.hash.startsWith('#/wish/'), 'added to the wishlist: ' + num);
+    W().location.hash = '#/'; await until(() => D().querySelector('.nrow'));
+    const again = D().getElementById('new-theme'); again.value = theme; again.dispatchEvent(new Event('change', { bubbles: true })); await wait(300);
+    log(rows().some(r => r.textContent.includes('★ Wishlist') && r.textContent.includes(num.replace(/-1$/, ''))), 'marked ★ Wishlist in the list');
+    D().querySelector('[data-ntab=news]').click(); await wait(200); localStorage.removeItem('bim.newsTab');
+  } catch (e) { out.push('ERROR ' + e.message + ' ' + e.stack); }
+  document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+})();
+</script></body></html>

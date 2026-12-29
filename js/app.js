@@ -36,7 +36,7 @@ const PAGES = {
 // The menu entry highlighted for pages that are not in the menu themselves.
 const NAV_OF = { set: 'sets', import: 'sets', add: 'sets', wishadd: 'wishlist', wish: 'wishlist' };
 // Event handlers, asked in this order; the first that returns true has handled the event.
-const HANDLERS = [widgets.on, connect.on, notes.on, wishlist.on, add.on, setsP.on, set.on, value.on, sold.on, parts.on, locations.on, settingsP.on];
+const HANDLERS = [widgets.on, connect.on, home.on, notes.on, wishlist.on, add.on, setsP.on, set.on, value.on, sold.on, parts.on, locations.on, settingsP.on];
 
 /* ================= drawing the page ================= */
 let pendingRender = false;
@@ -57,6 +57,7 @@ function render() {
   widgets.hydratePhotos();
   if (r.name === 'add' || r.name === 'wishadd') { add.renderCatalogResults(); add.prepareCatalog(); if (!active) $('#cat-q')?.focus(); }
   if (r.name === 'settings') { settingsP.loadAccount(); settingsP.loadCatalogInfo(); }
+  if (r.name === 'home') home.prepareNewSets();
   if (r.name === 'set' || r.name === 'parts') {
     // colour names for the part form, and photos for parts typed by hand
     if (!pdb.colorsInfo()) pdb.loadColors().then(() => { if (r.name === 'set' && !document.querySelector('[aria-invalid=true]')) rerender(); }, () => {});

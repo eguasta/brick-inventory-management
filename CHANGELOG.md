@@ -3,6 +3,12 @@
 All notable changes to Brick Inventory Management. The same notes appear on the app's **About** page.
 Released versions are also on the [GitHub releases](https://github.com/eguasta/brick-inventory-management/releases) page.
 
+## Unreleased (changes since 0.8.3)
+
+- Home: the news panel has two tabs, News (as before) and New sets
+- New sets: the catalog sets from 2026 on (with parts), with a theme filter; the first 8 are shown and the others fold behind a triangle. Sets that appeared in the catalog in the last 120 days come first, marked New. Each row shows Owned or ★ Wishlist, or a + Wishlist button that adds the set to the wishlist
+- The monthly catalog update now records the date each set first appears in the catalog (catalog/new.json), starting from the catalog of 27 Dec 2026
+
 ## 0.8.3 — 28 Dec 2026
 
 - Amazon tab in sets and wishlist sets from 2017 on: paste the link of the Amazon page (or the ASIN) and the Keepa chart of the Amazon prices appears (sold by Amazon, new and used from other sellers), for 3 months, 1 year or all; tap it to open Keepa. A link searches the set on Amazon

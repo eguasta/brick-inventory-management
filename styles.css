@@ -476,3 +476,13 @@ details.fold > ul, details.fold > pre { margin: 4px 0 10px; }
 .amz .seg { margin: 4px 0; }
 .keepa { display: block; margin: 8px 0 4px; max-width: 800px; }
 .keepa img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+
+/* ---- Home: News / New sets ---- */
+.news > .tabs { margin-top: 8px; border-bottom: 1px solid var(--line); }
+.nflt { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-weight: 600; }
+.nflt select { width: auto; flex: 1; min-width: 0; }
+.nrow { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.nrow b { font-weight: 500; }
+.nrow .thumb { background: #fff; }
+.nrow .meta { display: block; }
+.news details.fold > summary { padding: 8px 0; }

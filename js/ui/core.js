@@ -21,6 +21,8 @@ export const ui = {
   setsView: (() => { try { return localStorage.getItem('bim.setsView') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } })(),
   setTab: { id: null, tab: null },      // open tab of the set page
   wishTab: 'offers',                    // open tab of a wishlist set
+  newsTab: (() => { try { return localStorage.getItem('bim.newsTab') === 'new' ? 'new' : 'news'; } catch { return 'news'; } })(),   // Home: News or New sets
+  newTheme: '', newErr: '',             // Home, New sets: theme filter, catalog error
   keepaRange: (() => { try { return localStorage.getItem('bim.keepaRange') || '365'; } catch { return '365'; } })(),   // days in the Keepa chart
   catQuery: '', catError: '',           // catalog search
   valueSort: 'value', valueEdit: false, // Value page
